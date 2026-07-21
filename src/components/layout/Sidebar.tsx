@@ -10,7 +10,6 @@ export const Sidebar: React.FC = () => {
     { id: 'home', label: 'Dashboard', icon: Home },
     { id: 'warehouse', label: 'Saved Leads', icon: Database },
     { id: 'scraper', label: 'Lead Finder', icon: Zap },
-    { id: 'settings', label: 'Settings', icon: Settings },
   ] as const;
 
   const isScraperActive = scrapeJob.status === 'running' || scrapeJob.status === 'paused';
