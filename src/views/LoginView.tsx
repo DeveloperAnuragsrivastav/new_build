@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { Zap, ShieldCheck, ArrowRight, Loader2 } from 'lucide-react';
 
 export const LoginView: React.FC = () => {
-  const [userIdInput, setUserIdInput] = useState('admin');
+  const [userIdInput, setUserIdInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,7 +66,7 @@ export const LoginView: React.FC = () => {
                 type="text"
                 value={userIdInput}
                 onChange={(e) => setUserIdInput(e.target.value)}
-                placeholder="e.g. admin"
+                placeholder="Enter your assigned User ID"
                 disabled={loading}
                 className="w-full rounded-lg border border-border bg-cream/30 px-4 py-3 text-sm font-medium text-navy placeholder:text-navy-faint focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/20"
                 autoFocus
