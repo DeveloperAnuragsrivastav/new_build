@@ -477,26 +477,37 @@ async fn download_chromium(app: AppHandle) -> Result<String, String> {
 
     // Spawn background task to monitor real-time file size & calculate percentage
     tokio::task::spawn(async move {
-        let expected_size_bytes = 145_000_000.0f64; // ~145 MB Chromium archive
+        let expected_archive_bytes = 145_000_000.0f64; // ~145 MB Chromium archive
         while !is_done_clone.load(Ordering::Relaxed) {
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
             
             let current_bytes = get_dir_size(&monitor_dir);
 
             if current_bytes > 0 {
-                let downloaded_mb = (current_bytes as f64) / (1024.0 * 1024.0);
-                let total_mb = 145.0f64;
-                let mut percent = (current_bytes as f64 / expected_size_bytes) * 100.0;
-                if percent > 98.0 {
-                    percent = 98.0; // Reserve 99-100% for final extraction
-                }
+                let current_mb = (current_bytes as f64) / (1024.0 * 1024.0);
                 
-                let status_msg = format!("Downloading Search Engine... {:.1} MB / {:.1} MB ({:.0}%)", downloaded_mb, total_mb, percent);
+                let (status_msg, percent) = if (current_bytes as f64) <= expected_archive_bytes {
+                    // Downloading phase (0 to 145 MB)
+                    let downloaded_mb = current_mb;
+                    let total_mb = 145.0f64;
+                    let pct = ((current_bytes as f64) / expected_archive_bytes) * 90.0;
+                    (
+                        format!("Downloading Search Engine... {:.1} MB / {:.1} MB ({:.0}%)", downloaded_mb, total_mb, pct),
+                        pct
+                    )
+                } else {
+                    // Extracting & Installing phase (> 145 MB)
+                    let pct = 90.0 + ((current_mb - 145.0) / (300.0 - 145.0)) * 8.0;
+                    let clamped_pct = pct.min(98.0);
+                    (
+                        format!("Extracting & Installing Search Engine... ({:.0}%)", clamped_pct),
+                        clamped_pct
+                    )
+                };
+
                 let _ = app_clone.emit("download_progress", serde_json::json!({
                     "status": status_msg,
-                    "percent": percent,
-                    "downloaded_mb": format!("{:.1}", downloaded_mb),
-                    "total_mb": "145.0"
+                    "percent": percent
                 }));
             }
         }
