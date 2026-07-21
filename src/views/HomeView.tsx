@@ -1,7 +1,7 @@
 import React from 'react';
 import { MetricStrip } from '@/components/layout/MetricStrip';
 import { useAppStore } from '@/store/useAppStore';
-import { Database, Zap, Settings, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Database, Zap, ArrowRight, ShieldCheck } from 'lucide-react';
 
 export const HomeView: React.FC = () => {
   const { setActiveView, warehouse, scrapeJob } = useAppStore();
@@ -38,7 +38,7 @@ export const HomeView: React.FC = () => {
       <MetricStrip />
 
       {/* Quick Action Navigation Grid */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div
           onClick={() => setActiveView('warehouse')}
           className="group cursor-pointer rounded-xl border border-border bg-white p-5 shadow-sm transition-all hover:border-gold hover:shadow-md"
@@ -68,22 +68,6 @@ export const HomeView: React.FC = () => {
           </h3>
           <p className="mt-1 text-xs text-navy-dim">
             Run searches across targeted locations and industries to collect verified contacts.
-          </p>
-        </div>
-
-        <div
-          onClick={() => setActiveView('settings')}
-          className="group cursor-pointer rounded-xl border border-border bg-white p-5 shadow-sm transition-all hover:border-gold hover:shadow-md"
-        >
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-navy/5 text-navy group-hover:bg-gold group-hover:text-navy transition-colors">
-            <Settings className="h-5 w-5" />
-          </div>
-          <h3 className="mt-4 text-base font-bold text-navy flex items-center justify-between">
-            App Settings
-            <ArrowRight className="h-4 w-4 text-navy-faint group-hover:translate-x-1 transition-transform" />
-          </h3>
-          <p className="mt-1 text-xs text-navy-dim">
-            Configure search preferences, download formats, and account options.
           </p>
         </div>
       </div>
