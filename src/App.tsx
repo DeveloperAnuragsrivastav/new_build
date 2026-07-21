@@ -10,6 +10,7 @@ import { SetupView } from '@/views/SetupView';
 import { HomeView } from '@/views/HomeView';
 import { WarehouseView } from '@/views/WarehouseView';
 import { ScraperView } from '@/views/ScraperView';
+import { SettingsView } from '@/views/SettingsView';
 import { Loader2 } from 'lucide-react';
 
 export const App: React.FC = () => {
@@ -135,6 +136,7 @@ export const App: React.FC = () => {
           {activeView === 'home' && <HomeView />}
           {activeView === 'warehouse' && <WarehouseView />}
           {activeView === 'scraper' && <ScraperView />}
+          {activeView === 'settings' && <SettingsView />}
         </main>
       </div>
 

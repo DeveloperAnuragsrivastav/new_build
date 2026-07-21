@@ -5,10 +5,11 @@ import { useAppStore } from '@/store/useAppStore';
 export const Header: React.FC = () => {
   const { activeView, setActiveView, warehouse, syncWarehouseData, isSidebarCollapsed, toggleSidebar, addToast } = useAppStore();
 
-  const viewTitles = {
+  const viewTitles: Record<string, string> = {
     home: 'Dashboard',
     warehouse: 'Saved Leads',
     scraper: 'Lead Finder',
+    settings: 'Settings',
   };
 
   return (
