@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="styles.css" />
+    <script>
+      window.addEventListener('error', function(e) {
+        const title = document.querySelector('.loading-title');
+        if(title) { title.textContent = "Error: " + e.message + " @ line " + e.lineno; title.style.color = 'red'; title.style.fontSize = '14px'; }
+      });
+      window.addEventListener('unhandledrejection', function(e) {
+        const title = document.querySelector('.loading-title');
+        if(title) { title.textContent = "Promise Error: " + (e.reason && e.reason.message || e.reason); title.style.color = 'red'; title.style.fontSize = '14px'; }
+      });
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lead Scraper</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+    <script type="module" src="/main.js" defer></script>
+  </head>
+
+  <body>
+    <div id="app">
+      <!-- Loading Screen -->
+      <div id="loading-screen" class="screen loading-screen active">
+        <div class="loading-content">
+          <div class="loading-icon">
+            <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+              <rect x="4" y="4" width="40" height="40" rx="10" stroke="url(#grad)" stroke-width="2.5" fill="none" />
+              <path d="M16 24h16M24 16v16" stroke="url(#grad)" stroke-width="2" stroke-linecap="round" />
+              <defs>
+                <linearGradient id="grad" x1="0" y1="0" x2="48" y2="48">
+                  <stop offset="0%" stop-color="#6366f1" />
+                  <stop offset="100%" stop-color="#8b5cf6" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <h1 class="loading-title">Lead Scraper</h1>
+          <p class="loading-subtitle">Initializing...</p>
+          <div class="loading-spinner">
+            <div class="spinner"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Setup Screen (Phase 6) -->
+      <div id="setup-screen" class="screen login-screen" style="display: none;">
+        <div class="login-container">
+          <div class="login-header">
+            <h1 class="login-title">First-Run Setup</h1>
+            <p class="login-subtitle" style="margin-top: var(--space-2); font-size: 0.9rem; line-height: 1.4;">
+              Lead Scraper uses a dedicated background Chromium browser to scrape Google seamlessly. Since this is your first launch, we need to download it.
+            </p>
+          </div>
+          
+          <div id="setup-progress-container" style="display: none; margin-bottom: var(--space-4);">
+            <p id="setup-status-text" style="font-weight: 500; margin-bottom: var(--space-2); color: var(--color-text);">Downloading... this may take a few minutes</p>
+            <progress id="setup-progress-bar" style="width: 100%; height: 8px; border-radius: 4px; overflow: hidden; appearance: none;"></progress>
+          </div>
+
+          <button id="btn-start-setup" class="btn btn-primary btn-full">
+            <span class="btn-text">Download Browser Engine</span>
+            <div class="btn-spinner" style="display: none;"><div class="spinner spinner-small"></div></div>
+          </button>
+          
+          <div id="setup-error" class="login-error" style="display: none; margin-top: var(--space-3);"></div>
+        </div>
+      </div>
+
+      <!-- Login Screen -->
+      <div id="login-screen" class="screen login-screen">
+        <div class="login-container">
+          <div class="login-header">
+            <div class="login-logo">
+              <svg width="32" height="32" viewBox="0 0 48 48" fill="none">
+                <rect x="4" y="4" width="40" height="40" rx="10" stroke="var(--color-accent)" stroke-width="3" fill="none" />
+                <path d="M16 24h16M24 16v16" stroke="var(--color-accent)" stroke-width="3" stroke-linecap="round" />
+              </svg>
+            </div>
+            <h1 class="login-title">Welcome Back</h1>
+            <p class="login-subtitle">Enter your Developer ID to continue</p>
+          </div>
+          
+          <form id="login-form" class="login-form">
+            <div class="form-group">
+              <label for="user-id" class="form-label">User ID</label>
+              <input type="text" id="user-id" class="form-input" placeholder="e.g. admin" required autocomplete="username" />
+            </div>
+            
+            <div id="login-error" class="login-error" style="display: none;"></div>
+            
+            <button type="submit" id="login-btn" class="btn btn-primary btn-full">
+              <span class="btn-text">Sign In</span>
+              <div class="btn-spinner" style="display: none;"><div class="spinner spinner-small"></div></div>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Main App Layout (Sidebar + Content Area) -->
+      <div id="main-layout" class="screen main-layout crw" style="width:100%; height:100%; margin:0; border-radius:0; border:none;">
+        <div class="crw-glow"></div>
+        <div class="crw-rail">
+          <div class="crw-mark">
+            <div class="crw-mark-badge">
+              <svg width="15" height="15" viewBox="0 0 22 22" fill="none"><circle cx="4" cy="18" r="2" fill="#13203A"/><circle cx="18" cy="4" r="2" fill="#13203A"/><circle cx="4" cy="4" r="2" fill="#13203A"/><circle cx="18" cy="18" r="2.4" fill="#13203A"/><line x1="4" y1="18" x2="18" y2="18" stroke="#13203A" stroke-width="1.3"/><line x1="4" y1="4" x2="18" y2="18" stroke="#13203A" stroke-width="1.3"/><line x1="18" y1="4" x2="18" y2="18" stroke="#13203A" stroke-width="1.3"/><line x1="4" y1="4" x2="4" y2="18" stroke="#13203A" stroke-width="1.3"/></svg>
+            </div>
+            <span class="crw-wordmark">crawlr</span>
+          </div>
+          <button class="crw-nav nav-item active" data-target="home-view">Home</button>
+          <button class="crw-nav nav-item" data-target="warehouse-view">Warehouse</button>
+          <button class="crw-nav nav-item" data-target="scraper-view">Scraper</button>
+          <div class="crw-rail-foot">
+            <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+              <span class="crw-pill-badge"><span class="crw-live-pip"></span><span id="sidebar-user-name">Admin</span></span>
+              <button id="logout-btn" style="background:none;border:none;cursor:pointer;color:var(--navy-dim);" title="Logout">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                  <polyline points="16 17 21 12 16 7"></polyline>
+                  <line x1="21" y1="12" x2="9" y2="12"></line>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="crw-main">
+          <!-- Home View -->
+          <div class="crw-view view active" id="home-view">
+            <span class="crw-eyebrow">● Session active</span>
+            <p class="crw-h1">Where to <span class="hl">today</span>?</p>
+            <p class="crw-sub">Pick a workspace to jump into.</p>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+              <button class="crw-hero-btn nav-item" data-target="warehouse-view">
+                <div class="crw-icon-badge"><svg width="19" height="19" viewBox="0 0 22 22" fill="none"><rect x="3" y="3" width="16" height="16" rx="3.5" stroke="#D99A0A" stroke-width="1.7"/><line x1="3" y1="9" x2="19" y2="9" stroke="#D99A0A" stroke-width="1.7"/><line x1="8" y1="9" x2="8" y2="19" stroke="#D99A0A" stroke-width="1.7"/></svg></div>
+                <p class="crw-hero-title">Warehouse</p>
+                <p class="crw-hero-sub">View, filter, search, and export your centralized lead data.</p>
+                <p class="crw-hero-arrow">Open →</p>
+              </button>
+              <button class="crw-hero-btn nav-item" data-target="scraper-view">
+                <div class="crw-icon-badge"><svg width="19" height="19" viewBox="0 0 22 22" fill="none"><circle cx="10" cy="10" r="6.5" stroke="#D99A0A" stroke-width="1.7"/><line x1="14.5" y1="14.5" x2="19" y2="19" stroke="#D99A0A" stroke-width="1.7" stroke-linecap="round"/></svg></div>
+                <p class="crw-hero-title">Scraper Engine</p>
+                <p class="crw-hero-sub">Automate Google searches and extract leads directly to the Warehouse.</p>
+                <p class="crw-hero-arrow">Open →</p>
+              </button>
+            </div>
+          </div>
+
+          <!-- Warehouse View -->
+          <div class="crw-view view" id="warehouse-view">
+            <span class="crw-eyebrow">Lead Database</span>
+            <p class="crw-h1">Lead <span class="hl">Warehouse</span></p>
+            <p class="crw-sub">Everything collected across every crawl, deduplicated.</p>
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 1.3rem;">
+              <div class="crw-stat"><p class="crw-stat-label">Total leads</p><p class="crw-stat-value" id="metric-total">--</p></div>
+              <div class="crw-stat"><p class="crw-stat-label">New today</p><p class="crw-stat-value" id="metric-today" style="color: var(--live);">--</p></div>
+              <div class="crw-stat"><p class="crw-stat-label">With email</p><p class="crw-stat-value" id="metric-email">--%</p></div>
+              <div class="crw-stat"><p class="crw-stat-label">Industries</p><p class="crw-stat-value" id="metric-industries">--</p></div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 14px;">
+              <select id="filter-date" class="crw-chip" style="outline:none; cursor:pointer;">
+                <option value="all">All Time</option>
+                <option value="today">Today</option>
+                <option value="week">Past 7 Days</option>
+              </select>
+              <select id="filter-industry" class="crw-chip" style="outline:none; cursor:pointer;">
+                <option value="">All Industries</option>
+              </select>
+              <input class="crw-input" id="filter-query" type="text" placeholder="Filter by original query..." style="flex: 1; min-width: 140px;">
+              <input class="crw-input" id="filter-search" type="text" placeholder="Search website, company, email" style="flex: 1; min-width: 140px;">
+              <button id="btn-export" class="crw-btn">↓ Export</button>
+            </div>
+            <div class="crw-table-wrap">
+              <table class="crw-table" style="width:100%;">
+                <thead>
+                  <tr>
+                    <th width="40" style="text-align:center;"><input type="checkbox" id="select-all"></th>
+                    <th>Website</th>
+                    <th>Company</th>
+                    <th>Email</th>
+                    <th>Contact</th>
+                    <th>Industry</th>
+                    <th>Date</th>
+                  </tr>
+                </thead>
+                <tbody id="leads-table-body">
+                  <tr id="empty-state-row">
+                    <td colspan="7" class="text-center" style="padding: 60px 20px;">
+                      <div style="display: flex; flex-direction: column; align-items: center; gap: 16px; color: var(--navy-dim);">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                          <circle cx="12" cy="12" r="10"></circle>
+                          <line x1="12" y1="8" x2="12" y2="12"></line>
+                          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                        </svg>
+                        <div>
+                          <h3 style="color: var(--navy); font-family: var(--font-mono); margin-bottom: 8px;">DATABASE_EMPTY</h3>
+                          <p style="max-width: 300px; margin: 0 auto;">No leads found in the warehouse. Switch to the Scraper Engine to extract data.</p>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Scraper View -->
+          <div class="crw-view view" id="scraper-view">
+            <span class="crw-eyebrow">New run</span>
+            <p class="crw-h1">Start a <span class="hl">Crawl</span></p>
+            <p class="crw-sub">Upload a list of queries or type them in — one per line.</p>
+            
+            <textarea id="scraper-queries" class="crw-textarea" placeholder='site:.co.uk "SEO agency" "contact"&#10;site:.co.uk "digital marketing" "info@"' style="margin-bottom: 14px;"></textarea>
+            
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px;">
+              <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--navy); font-weight:500; cursor:pointer;">
+                <input type="checkbox" id="setting-headless" checked style="accent-color: var(--gold-deep);">
+                Run Headless (Invisible browser)
+              </label>
+            </div>
+
+            <div style="display: flex; gap: 10px; margin-bottom: 24px;">
+              <button id="btn-scraper-start" class="crw-btn" style="height: 40px; padding: 0 24px; font-size: 13px;">▸ Start crawl</button>
+              <button id="btn-scraper-pause" class="crw-btn-ghost" style="display:none; height: 40px;">Pause</button>
+              <button id="btn-scraper-resume" class="crw-btn-ghost" style="display:none; height: 40px;">Resume</button>
+              <button id="btn-scraper-rotate-proxy" class="crw-btn-ghost" style="display:none; height: 40px; border-color:var(--warn)!important; color:var(--warn)!important;">🔄 Change IP</button>
+              <button id="btn-scraper-stop" class="crw-btn-ghost" style="display:none; height: 40px; border-color:red!important; color:red!important;">Stop</button>
+            </div>
+
+            <!-- Running Panel -->
+            <div class="scraper-log-panel" style="display: grid; grid-template-columns: 280px 1fr; gap: 14px;">
+              <div class="crw-run-side" style="display:flex; flex-direction:column;">
+                <p class="crw-run-meta" style="margin-top:0;">Progress <b><span id="stat-queries">0/0</span></b></p>
+                <p class="crw-run-meta">Leads found <b><span id="stat-leads" style="color:var(--live);">0</span></b></p>
+                <div class="crw-log" id="scraper-log-window" style="flex:1; overflow-y:auto; max-height:250px;">
+                  <p style="margin:0;">Ready to start scraping.</p>
+                </div>
+              </div>
+              <div class="crw-browser">
+                <div class="crw-browser-grid"></div>
+                <div class="crw-scan"></div>
+                <canvas id="scraper-screencast" width="1024" height="768" style="position:relative; z-index:2; width:100%; height:100%; object-fit:contain; border-radius:12px;"></canvas>
+                <p id="screencast-overlay" style="font-size: 12px; color: #C7CCDB; margin:0; position:absolute; z-index:1;">live browser panel</p>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

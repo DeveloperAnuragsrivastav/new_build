@@ -1,0 +1,450 @@
+// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+
+mod config;
+mod scraper;
+
+use config::AppConfig;
+use scraper::{run_scraper, ScraperCommand, ScraperState};
+use tokio::sync::{mpsc, Mutex};
+use tauri::{AppHandle, State, Emitter};
+use reqwest::Client;
+use serde_json::Value;
+use rust_xlsxwriter::{Workbook, Format};
+use std::path::PathBuf;
+
+/// Returns the current app version and basic status info.
+/// Used by the frontend to verify the Tauri bridge is working.
+#[tauri::command]
+fn get_app_info() -> serde_json::Value {
+    serde_json::json!({
+        "name": "Lead Scraper",
+        "version": "0.1.0",
+        "status": "running"
+    })
+}
+
+/// Check if a session token exists locally (auto-login support).
+/// Returns the cached session data if available, or null if not logged in.
+#[tauri::command]
+async fn get_cached_session() -> Result<serde_json::Value, String> {
+    let config = AppConfig::load();
+    if let Some(user_id) = config.user_id.clone() {
+        // Try to re-authenticate with the API to get a fresh session token
+        let api_url = config.api_base_url.clone().unwrap_or_else(|| "https://backend-central-api.onrender.com".to_string());
+        let client = Client::new();
+        
+        let res = client.post(format!("{}/auth/verify", api_url))
+            .json(&serde_json::json!({ "user_id": user_id }))
+            .send()
+            .await;
+            
+        if let Ok(resp) = res {
+            if resp.status().is_success() {
+                if let Ok(data) = resp.json::<serde_json::Value>().await {
+                    if data["valid"].as_bool().unwrap_or(false) {
+                        // Update config with the fresh token
+                        let mut new_config = AppConfig::load();
+                        if let Some(token) = data["session_token"].as_str() {
+                            new_config.session_token = Some(token.to_string());
+                            let _ = new_config.save();
+                        }
+                        
+                        return Ok(serde_json::json!({
+                            "logged_in": true,
+                            "session_token": data["session_token"],
+                            "user_id": user_id
+                        }));
+                    }
+                }
+            }
+        }
+    }
+    
+    Ok(serde_json::json!({
+        "logged_in": false
+    }))
+}
+
+/// Check if first-run setup has been completed.
+#[tauri::command]
+fn is_setup_done() -> bool {
+    let config = AppConfig::load();
+    config.setup_done
+}
+
+/// Perform login via the Central API
+#[tauri::command]
+async fn login(user_id: String) -> Result<Value, String> {
+    let config = AppConfig::load();
+    let api_url = config.api_base_url.unwrap_or_else(|| "https://backend-central-api.onrender.com".to_string());
+    
+    let client = Client::new();
+    let res = client.post(format!("{}/auth/verify", api_url))
+        .json(&serde_json::json!({ "user_id": user_id }))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if res.status().is_success() {
+        let data: Value = res.json().await.map_err(|e| e.to_string())?;
+        
+        // If login successful, save token locally
+        if data["valid"].as_bool().unwrap_or(false) {
+            let mut new_config = AppConfig::load();
+            if let Some(token) = data["session_token"].as_str() {
+                new_config.session_token = Some(token.to_string());
+                new_config.user_id = Some(user_id);
+                // We're ignoring the error here for simplicity in the command, 
+                // but in a real app you might want to handle it.
+                let _ = new_config.save();
+            }
+        }
+        
+        Ok(data)
+    } else {
+        // Try to parse error message from API
+        let data: Value = res.json().await.unwrap_or(serde_json::json!({"error": "Failed to connect to API"}));
+        Err(data["error"].as_str().unwrap_or("Login failed").to_string())
+    }
+}
+
+/// Logout the current user by clearing the local session token.
+#[tauri::command]
+fn logout() -> Result<(), String> {
+    let mut config = AppConfig::load();
+    config.session_token = None;
+    config.user_id = None;
+    config.save()
+}
+
+/// Helper to get the API client and base URL
+fn get_api_client() -> (Client, String) {
+    let config = AppConfig::load();
+    let api_url = config.api_base_url.unwrap_or_else(|| "https://backend-central-api.onrender.com".to_string());
+    (Client::new(), api_url)
+}
+
+#[tauri::command]
+async fn get_stats() -> Result<Value, String> {
+    let (client, api_url) = get_api_client();
+    let res = client.get(format!("{}/leads/stats", api_url))
+        .send().await.map_err(|e| e.to_string())?;
+    res.json().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_industries() -> Result<Value, String> {
+    let (client, api_url) = get_api_client();
+    let res = client.get(format!("{}/leads/industries", api_url))
+        .send().await.map_err(|e| e.to_string())?;
+    res.json().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_leads(filter: Option<String>, industry: Option<String>, search: Option<String>, source_query: Option<String>) -> Result<Value, String> {
+    let (client, api_url) = get_api_client();
+    let mut request = client.get(format!("{}/leads/get", api_url));
+    
+    if let Some(f) = filter { request = request.query(&[("filter", f)]); }
+    if let Some(i) = industry { request = request.query(&[("industry", i)]); }
+    if let Some(s) = search { request = request.query(&[("search", s)]); }
+    
+    let res = request.send().await.map_err(|e| e.to_string())?;
+    let mut data: Value = res.json().await.map_err(|e| e.to_string())?;
+    
+    if let Some(q) = source_query {
+        if !q.is_empty() {
+            if let Some(leads) = data["leads"].as_array_mut() {
+                leads.retain(|lead| {
+                    lead["source_query"].as_str().unwrap_or("").to_lowercase().contains(&q.to_lowercase())
+                });
+            }
+        }
+    }
+    
+    Ok(data)
+}
+
+#[tauri::command]
+async fn export_leads(filter: Option<String>, industry: Option<String>, search: Option<String>, source_query: Option<String>) -> Result<String, String> {
+    let (client, api_url) = get_api_client();
+    let mut request = client.get(format!("{}/leads/get", api_url));
+    // Fetch all for export (override default limit of 500 if we want, but for now we'll just pass a large limit)
+    request = request.query(&[("limit", "5000")]);
+    
+    if let Some(f) = filter { request = request.query(&[("filter", f)]); }
+    if let Some(i) = industry { request = request.query(&[("industry", i)]); }
+    if let Some(s) = search { request = request.query(&[("search", s)]); }
+    
+    let res = request.send().await.map_err(|e| e.to_string())?;
+    let mut data: Value = res.json().await.map_err(|e| e.to_string())?;
+    
+    if let Some(q) = source_query {
+        if !q.is_empty() {
+            if let Some(leads) = data["leads"].as_array_mut() {
+                leads.retain(|lead| {
+                    lead["source_query"].as_str().unwrap_or("").to_lowercase().contains(&q.to_lowercase())
+                });
+            }
+        }
+    }
+    
+    let leads = data["leads"].as_array().ok_or("Failed to parse leads")?;
+
+    // Create Excel file
+    let mut workbook = Workbook::new();
+    let worksheet = workbook.add_worksheet();
+    
+    let header_format = Format::new().set_bold();
+    
+    let headers = ["Website", "Name", "Email", "Company", "Contact", "Industry", "Date Collected"];
+    for (col, header) in headers.iter().enumerate() {
+        worksheet.write_string_with_format(0, col as u16, *header, &header_format)
+            .map_err(|e| e.to_string())?;
+    }
+    
+    for (row, lead) in leads.iter().enumerate() {
+        let r = (row + 1) as u32;
+        let _ = worksheet.write_string(r, 0, lead["website"].as_str().unwrap_or(""));
+        let _ = worksheet.write_string(r, 1, lead["name"].as_str().unwrap_or(""));
+        let _ = worksheet.write_string(r, 2, lead["email"].as_str().unwrap_or(""));
+        let _ = worksheet.write_string(r, 3, lead["company_name"].as_str().unwrap_or(""));
+        let _ = worksheet.write_string(r, 4, lead["contact"].as_str().unwrap_or(""));
+        let _ = worksheet.write_string(r, 5, lead["industry"].as_str().unwrap_or(""));
+        let _ = worksheet.write_string(r, 6, lead["date_collected"].as_str().unwrap_or(""));
+    }
+
+    // Save to user's downloads folder or prompt
+    let default_path = dirs::download_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(format!("leads_export_{}.xlsx", chrono::Local::now().format("%Y%m%d_%H%M%S")));
+
+    // Note: In a real app we'd use rfd (Rust File Dialog) to prompt the user, 
+    // but for automation/simplicity we'll save directly to Downloads.
+    workbook.save(&default_path).map_err(|e| e.to_string())?;
+    
+    // Automatically reveal the file in Finder/Explorer so the user sees it instantly
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg("-R").arg(&default_path).spawn();
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("explorer").arg("/select,").arg(&default_path).spawn();
+    #[cfg(target_os = "linux")]
+    let _ = std::process::Command::new("xdg-open").arg(default_path.parent().unwrap_or(std::path::Path::new("."))).spawn();
+    
+    Ok(default_path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn start_scraper(
+    app: AppHandle,
+    state: State<'_, ScraperState>,
+    queries: Vec<String>,
+    headless: bool,
+    proxy: Option<String>
+) -> Result<(), String> {
+    let (tx, rx) = mpsc::channel(32);
+    
+    // Store the sender in global state so we can pause/stop it
+    {
+        let mut tx_lock = state.tx.lock().await;
+        *tx_lock = Some(tx);
+    }
+    
+    // Spawn the scraper task in the background
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = run_scraper(app, queries, headless, proxy, rx).await {
+            eprintln!("Scraper error: {}", e);
+        }
+    });
+
+    Ok(())
+}
+
+#[tauri::command]
+async fn pause_scraper(state: State<'_, ScraperState>) -> Result<(), String> {
+    let tx_lock = state.tx.lock().await;
+    if let Some(tx) = &*tx_lock {
+        let _ = tx.send(ScraperCommand::Pause).await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn resume_scraper(state: State<'_, ScraperState>) -> Result<(), String> {
+    let tx_lock = state.tx.lock().await;
+    if let Some(tx) = &*tx_lock {
+        let _ = tx.send(ScraperCommand::Resume).await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn stop_scraper(state: State<'_, ScraperState>) -> Result<(), String> {
+    let mut tx_lock = state.tx.lock().await;
+    if let Some(tx) = tx_lock.take() {
+        let _ = tx.send(ScraperCommand::Stop).await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn send_click(state: State<'_, ScraperState>, x: f64, y: f64) -> Result<(), String> {
+    let p_lock = state.page.lock().await;
+    if let Some(page) = &*p_lock {
+        use chromiumoxide::cdp::browser_protocol::input::{DispatchMouseEventParams, DispatchMouseEventType, MouseButton};
+        
+        let press = DispatchMouseEventParams::builder()
+            .r#type(DispatchMouseEventType::MousePressed)
+            .x(x)
+            .y(y)
+            .button(MouseButton::Left)
+            .click_count(1)
+            .build()
+            .unwrap();
+            
+        let release = DispatchMouseEventParams::builder()
+            .r#type(DispatchMouseEventType::MouseReleased)
+            .x(x)
+            .y(y)
+            .button(MouseButton::Left)
+            .click_count(1)
+            .build()
+            .unwrap();
+            
+        page.execute(press).await.map_err(|e| e.to_string())?;
+        page.execute(release).await.map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn get_dir_size(path: &std::path::Path) -> u64 {
+    let mut total = 0;
+    if let Ok(entries) = std::fs::read_dir(path) {
+        for entry in entries.flatten() {
+            if let Ok(meta) = entry.metadata() {
+                if meta.is_file() {
+                    total += meta.len();
+                } else if meta.is_dir() {
+                    total += get_dir_size(&entry.path());
+                }
+            }
+        }
+    }
+    total
+}
+
+#[tauri::command]
+async fn download_chromium(app: AppHandle) -> Result<String, String> {
+    use chromiumoxide_fetcher::{BrowserFetcher, BrowserFetcherOptions};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    let browser_dir = dirs::data_local_dir()
+        .unwrap_or_else(|| std::env::current_dir().unwrap())
+        .join("lead_scraper_browser");
+        
+    std::fs::create_dir_all(&browser_dir).map_err(|e| format!("Failed to create directory: {}", e))?;
+    
+    let options = BrowserFetcherOptions::builder()
+        .with_path(&browser_dir)
+        .build()
+        .map_err(|e| e.to_string())?;
+        
+    let fetcher = BrowserFetcher::new(options);
+    let is_done = Arc::new(AtomicBool::new(false));
+    let is_done_clone = is_done.clone();
+    let app_clone = app.clone();
+    let monitor_dir = browser_dir.clone();
+
+    // Spawn background task to monitor real-time file size & calculate percentage
+    tokio::task::spawn(async move {
+        let expected_size_bytes = 145_000_000.0f64; // ~145 MB Chromium archive
+        while !is_done_clone.load(Ordering::Relaxed) {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            
+            let current_bytes = get_dir_size(&monitor_dir);
+
+            if current_bytes > 0 {
+                let downloaded_mb = (current_bytes as f64) / (1024.0 * 1024.0);
+                let total_mb = 145.0f64;
+                let mut percent = (current_bytes as f64 / expected_size_bytes) * 100.0;
+                if percent > 98.0 {
+                    percent = 98.0; // Reserve 99-100% for final extraction
+                }
+                
+                let status_msg = format!("Downloading Search Engine... {:.1} MB / {:.1} MB ({:.0}%)", downloaded_mb, total_mb, percent);
+                let _ = app_clone.emit("download_progress", serde_json::json!({
+                    "status": status_msg,
+                    "percent": percent,
+                    "downloaded_mb": format!("{:.1}", downloaded_mb),
+                    "total_mb": "145.0"
+                }));
+            }
+        }
+    });
+
+    let _ = app.emit("download_progress", serde_json::json!({
+        "status": "Starting download... 0.0 MB / 145.0 MB (0%)",
+        "percent": 0.0
+    }));
+    
+    let browser_info = match fetcher.fetch().await {
+        Ok(info) => {
+            is_done.store(true, Ordering::Relaxed);
+            info
+        },
+        Err(e) => {
+            is_done.store(true, Ordering::Relaxed);
+            use std::error::Error;
+            let mut err_msg = format!("Download failed: {}", e);
+            let mut current = e.source();
+            while let Some(cause) = current {
+                err_msg.push_str(&format!("\nCaused by: {}", cause));
+                current = cause.source();
+            }
+            eprintln!("{}", err_msg);
+            return Err(err_msg);
+        }
+    };
+    
+    let mut config = AppConfig::load();
+    config.browser_path = Some(browser_info.executable_path.to_string_lossy().to_string());
+    config.setup_done = true;
+    config.save().map_err(|e| format!("Failed to save config: {}", e))?;
+    
+    let _ = app.emit("download_progress", serde_json::json!({
+        "status": "Extraction Complete! (100%)",
+        "percent": 100.0
+    }));
+    
+    Ok(browser_info.executable_path.to_string_lossy().to_string())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .manage(ScraperState { 
+            tx: Mutex::new(None),
+            page: Mutex::new(None)
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_app_info,
+            get_cached_session,
+            is_setup_done,
+            login,
+            logout,
+            get_stats,
+            get_industries,
+            get_leads,
+            export_leads,
+            start_scraper,
+            pause_scraper,
+            resume_scraper,
+            stop_scraper,
+            send_click,
+            download_chromium
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

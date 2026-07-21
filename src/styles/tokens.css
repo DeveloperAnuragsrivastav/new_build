@@ -1,0 +1,87 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Core palette */
+  --cream: #FBF3E1;
+  --cream-2: #F5EAD2;
+  --white: #FFFFFF;
+  --navy: #13203A;
+  --navy-dim: #5B6478;
+  --navy-faint: #97A0B5;
+  --border: #ECE2C6;
+  --gold: #F5B921;
+  --gold-deep: #D99A0A;
+  --gold-light: #FDE9B8;
+  --warn: #E8622C;
+  --live: #3FA66B;
+  --dark: #10182B;
+  --dark-2: #1A2440;
+
+  /* Functional mappings */
+  --color-bg: var(--cream);
+  --color-bg-raised: var(--white);
+  --color-bg-hover: var(--cream-2);
+  --color-text-primary: var(--navy);
+  --color-text-secondary: var(--navy-dim);
+  --color-text-muted: var(--navy-faint);
+  --color-border: var(--border);
+  --color-accent: var(--gold);
+  --color-accent-hover: var(--gold-deep);
+  --color-accent-subtle: rgba(245, 185, 33, 0.15);
+  --color-success: var(--live);
+  --color-success-subtle: rgba(63, 166, 107, 0.1);
+  --color-warning: var(--warn);
+  --color-warning-subtle: rgba(232, 98, 44, 0.1);
+
+  /* Geometry */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.08);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.12);
+  --shadow-lg: 0 8px 32px rgba(0,0,0,0.18);
+
+  /* Motion */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--color-bg);
+  color: var(--color-text-primary);
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+  overflow: hidden;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--navy-faint);
+  border-radius: 9999px;
+  opacity: 0.4;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--navy-dim);
+}
