@@ -165,72 +165,191 @@ async fn get_leads(filter: Option<String>, industry: Option<String>, search: Opt
     Ok(data)
 }
 
-#[tauri::command]
-async fn export_leads(filter: Option<String>, industry: Option<String>, search: Option<String>, source_query: Option<String>) -> Result<String, String> {
-    let (client, api_url) = get_api_client();
-    let mut request = client.get(format!("{}/leads/get", api_url));
-    // Fetch all for export (override default limit of 500 if we want, but for now we'll just pass a large limit)
-    request = request.query(&[("limit", "5000")]);
-    
-    if let Some(f) = filter { request = request.query(&[("filter", f)]); }
-    if let Some(i) = industry { request = request.query(&[("industry", i)]); }
-    if let Some(s) = search { request = request.query(&[("search", s)]); }
-    
-    let res = request.send().await.map_err(|e| e.to_string())?;
-    let mut data: Value = res.json().await.map_err(|e| e.to_string())?;
-    
-    if let Some(q) = source_query {
-        if !q.is_empty() {
-            if let Some(leads) = data["leads"].as_array_mut() {
-                leads.retain(|lead| {
-                    lead["source_query"].as_str().unwrap_or("").to_lowercase().contains(&q.to_lowercase())
-                });
-            }
-        }
+fn sanitize_sheet_name(name: &str) -> String {
+    let invalid_chars = [':', '\\', '/', '?', '*', '[', ']'];
+    let clean: String = name.chars().filter(|c| !invalid_chars.contains(c)).collect();
+    let clean_trimmed = clean.trim();
+    if clean_trimmed.is_empty() {
+        "Sheet1".to_string()
+    } else {
+        clean_trimmed.chars().take(31).collect()
     }
-    
-    let leads = data["leads"].as_array().ok_or("Failed to parse leads")?;
+}
 
-    // Create Excel file
-    let mut workbook = Workbook::new();
-    let worksheet = workbook.add_worksheet();
-    
-    let header_format = Format::new().set_bold();
-    
-    let headers = ["Website", "Name", "Email", "Company", "Contact", "Industry", "Date Collected"];
-    for (col, header) in headers.iter().enumerate() {
-        worksheet.write_string_with_format(0, col as u16, *header, &header_format)
+fn write_sheet_headers(
+    worksheet: &mut rust_xlsxwriter::Worksheet,
+    cols: &[String],
+    format: &Format,
+) -> Result<(), String> {
+    for (i, col) in cols.iter().enumerate() {
+        let label = match col.as_str() {
+            "website" => "Website URL",
+            "name" => "Contact Name",
+            "email" => "Email Address",
+            "company_name" => "Company Name",
+            "contact" => "Phone / Contact",
+            "industry" => "Industry Sector",
+            "source_query" => "Source Search Query",
+            "date_collected" => "Date Collected",
+            "submitted_by_user" => "Submitted By",
+            _ => col.as_str(),
+        };
+        worksheet
+            .write_string_with_format(0, i as u16, label, format)
             .map_err(|e| e.to_string())?;
     }
-    
-    for (row, lead) in leads.iter().enumerate() {
-        let r = (row + 1) as u32;
-        let _ = worksheet.write_string(r, 0, lead["website"].as_str().unwrap_or(""));
-        let _ = worksheet.write_string(r, 1, lead["name"].as_str().unwrap_or(""));
-        let _ = worksheet.write_string(r, 2, lead["email"].as_str().unwrap_or(""));
-        let _ = worksheet.write_string(r, 3, lead["company_name"].as_str().unwrap_or(""));
-        let _ = worksheet.write_string(r, 4, lead["contact"].as_str().unwrap_or(""));
-        let _ = worksheet.write_string(r, 5, lead["industry"].as_str().unwrap_or(""));
-        let _ = worksheet.write_string(r, 6, lead["date_collected"].as_str().unwrap_or(""));
+    Ok(())
+}
+
+fn write_sheet_rows(
+    worksheet: &mut rust_xlsxwriter::Worksheet,
+    cols: &[String],
+    leads: &[&Value],
+) -> Result<(), String> {
+    for (row_idx, lead) in leads.iter().enumerate() {
+        let r = (row_idx + 1) as u32;
+        for (col_idx, col) in cols.iter().enumerate() {
+            let val = lead[col.as_str()].as_str().unwrap_or("");
+            let _ = worksheet.write_string(r, col_idx as u16, val);
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn export_leads(
+    filter: Option<String>,
+    industry: Option<String>,
+    search: Option<String>,
+    source_query: Option<String>,
+    categorize_by: Option<String>,
+    columns: Option<Vec<String>>,
+    selected_ids: Option<Vec<i64>>,
+) -> Result<String, String> {
+    let (client, api_url) = get_api_client();
+    let mut request = client.get(format!("{}/leads/get", api_url));
+    request = request.query(&[("limit", "50000")]);
+
+    if let Some(f) = &filter {
+        if f != "all" {
+            request = request.query(&[("filter", f)]);
+        }
+    }
+    if let Some(i) = &industry {
+        if !i.is_empty() {
+            request = request.query(&[("industry", i)]);
+        }
+    }
+    if let Some(s) = &search {
+        if !s.is_empty() {
+            request = request.query(&[("search", s)]);
+        }
     }
 
-    // Save to user's downloads folder or prompt
+    let res = request.send().await.map_err(|e| e.to_string())?;
+    let mut data: Value = res.json().await.map_err(|e| e.to_string())?;
+
+    let leads_list = data["leads"].as_array_mut().ok_or("Failed to parse leads")?;
+
+    if let Some(q) = source_query {
+        if !q.is_empty() {
+            leads_list.retain(|lead| {
+                lead["source_query"].as_str().unwrap_or("").to_lowercase().contains(&q.to_lowercase())
+            });
+        }
+    }
+
+    if let Some(ids) = &selected_ids {
+        if !ids.is_empty() {
+            leads_list.retain(|lead| {
+                if let Some(id) = lead["id"].as_i64() {
+                    ids.contains(&id)
+                } else {
+                    false
+                }
+            });
+        }
+    }
+
+    let default_cols = vec![
+        "website".to_string(),
+        "name".to_string(),
+        "email".to_string(),
+        "company_name".to_string(),
+        "contact".to_string(),
+        "industry".to_string(),
+        "date_collected".to_string(),
+    ];
+    let selected_cols = columns.as_ref().unwrap_or(&default_cols);
+
+    let mut workbook = Workbook::new();
+    let header_format = Format::new().set_bold();
+
+    let category_mode = categorize_by.as_deref().unwrap_or("none");
+
+    if category_mode == "industry" {
+        let mut industries_map: std::collections::BTreeMap<String, Vec<&Value>> = std::collections::BTreeMap::new();
+        for lead in leads_list.iter() {
+            let ind = lead["industry"].as_str().unwrap_or("Uncategorized").trim();
+            let key = if ind.is_empty() { "Uncategorized".to_string() } else { ind.to_string() };
+            industries_map.entry(key).or_default().push(lead);
+        }
+
+        if industries_map.is_empty() {
+            let worksheet = workbook.add_worksheet();
+            let _ = worksheet.set_name("Leads");
+            write_sheet_headers(worksheet, selected_cols, &header_format)?;
+        } else {
+            for (ind_name, ind_leads) in industries_map {
+                let worksheet = workbook.add_worksheet();
+                let sanitized_name = sanitize_sheet_name(&ind_name);
+                let _ = worksheet.set_name(&sanitized_name);
+                write_sheet_headers(worksheet, selected_cols, &header_format)?;
+                write_sheet_rows(worksheet, selected_cols, &ind_leads)?;
+            }
+        }
+    } else if category_mode == "date" {
+        let mut date_map: std::collections::BTreeMap<String, Vec<&Value>> = std::collections::BTreeMap::new();
+        for lead in leads_list.iter() {
+            let dt = lead["date_collected"].as_str().unwrap_or("Unknown Date").trim();
+            let key = if dt.is_empty() { "Unknown Date".to_string() } else { dt.to_string() };
+            date_map.entry(key).or_default().push(lead);
+        }
+
+        if date_map.is_empty() {
+            let worksheet = workbook.add_worksheet();
+            let _ = worksheet.set_name("Leads");
+            write_sheet_headers(worksheet, selected_cols, &header_format)?;
+        } else {
+            for (date_name, date_leads) in date_map {
+                let worksheet = workbook.add_worksheet();
+                let sanitized_name = sanitize_sheet_name(&date_name);
+                let _ = worksheet.set_name(&sanitized_name);
+                write_sheet_headers(worksheet, selected_cols, &header_format)?;
+                write_sheet_rows(worksheet, selected_cols, &date_leads)?;
+            }
+        }
+    } else {
+        let worksheet = workbook.add_worksheet();
+        let _ = worksheet.set_name("All Leads");
+        write_sheet_headers(worksheet, selected_cols, &header_format)?;
+        let refs: Vec<&Value> = leads_list.iter().collect();
+        write_sheet_rows(worksheet, selected_cols, &refs)?;
+    }
+
     let default_path = dirs::download_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(format!("leads_export_{}.xlsx", chrono::Local::now().format("%Y%m%d_%H%M%S")));
 
-    // Note: In a real app we'd use rfd (Rust File Dialog) to prompt the user, 
-    // but for automation/simplicity we'll save directly to Downloads.
     workbook.save(&default_path).map_err(|e| e.to_string())?;
-    
-    // Automatically reveal the file in Finder/Explorer so the user sees it instantly
+
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("open").arg("-R").arg(&default_path).spawn();
     #[cfg(target_os = "windows")]
     let _ = std::process::Command::new("explorer").arg("/select,").arg(&default_path).spawn();
     #[cfg(target_os = "linux")]
     let _ = std::process::Command::new("xdg-open").arg(default_path.parent().unwrap_or(std::path::Path::new("."))).spawn();
-    
+
     Ok(default_path.to_string_lossy().to_string())
 }
 

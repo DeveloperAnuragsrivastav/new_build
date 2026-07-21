@@ -2,12 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore, LeadItem } from '@/store/useAppStore';
 import { LeadsTabulatorTable } from '@/components/warehouse/LeadsTabulatorTable';
+import { ExportModal, ExportOptions } from '@/components/warehouse/ExportModal';
 import { Download, Search, Filter, RefreshCw, CheckCircle2, FileSpreadsheet } from 'lucide-react';
 
 export const WarehouseView: React.FC = () => {
   const { warehouse, setWarehouseFilters, syncWarehouseData, addToast } = useAppStore();
   const [exporting, setExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   useEffect(() => {
     syncWarehouseData();
@@ -21,27 +23,32 @@ export const WarehouseView: React.FC = () => {
     return () => clearTimeout(timer);
   }, [warehouse.filters.search, warehouse.filters.sourceQuery]);
 
-  // Peak-End Rule Export Handler
-  const handleExport = async (leadsToExport?: LeadItem[]) => {
+  // Custom Export Handler from Modal
+  const handleConfirmCustomExport = async (options: ExportOptions) => {
     setExporting(true);
+    setIsExportModalOpen(false);
+
     try {
+      const selectedIds = options.exportOnlySelected ? warehouse.selectedIds : null;
+
       const filePath = (await invoke('export_leads', {
-        filter: warehouse.filters.date,
-        industry: warehouse.filters.industry || null,
+        filter: options.dateFilter,
+        industry: options.industryFilter || null,
         search: warehouse.filters.search || null,
         sourceQuery: warehouse.filters.sourceQuery || null,
+        categorizeBy: options.categorizeBy,
+        columns: options.selectedColumns,
+        selectedIds: selectedIds && selectedIds.length > 0 ? selectedIds : null,
       })) as string;
-
-      const exportedCount = leadsToExport ? leadsToExport.length : warehouse.leads.length;
 
       setExportSuccess(true);
       addToast({
         type: 'success',
-        title: 'Excel Export Complete 🎉',
-        message: `Successfully saved ${exportedCount} leads to Downloads!`,
+        title: 'Custom Excel Export Complete 🎉',
+        message: `Saved customized Excel file to Downloads!`,
       });
 
-      setTimeout(() => setExportSuccess(false), 2500);
+      setTimeout(() => setExportSuccess(false), 3000);
     } catch (err: any) {
       console.error('Export error:', err);
       addToast({
@@ -106,9 +113,9 @@ export const WarehouseView: React.FC = () => {
           </button>
         </div>
 
-        {/* Fitts's Law + Peak-End Rule: Gold Export CTA */}
+        {/* Export CTA -> Triggers Custom Export Modal */}
         <button
-          onClick={() => handleExport()}
+          onClick={() => setIsExportModalOpen(true)}
           disabled={exporting || warehouse.leads.length === 0}
           className="flex h-10 items-center gap-2 rounded-xl bg-gold px-5 text-xs font-bold text-navy shadow-md transition-all hover:bg-gold-deep active:scale-95 disabled:opacity-50"
         >
@@ -125,7 +132,7 @@ export const WarehouseView: React.FC = () => {
           ) : (
             <>
               <FileSpreadsheet className="h-4 w-4" />
-              <span>Export to Excel ({warehouse.leads.length})</span>
+              <span>Export Custom Excel ({warehouse.leads.length})</span>
             </>
           )}
         </button>
@@ -138,14 +145,11 @@ export const WarehouseView: React.FC = () => {
             <strong className="font-mono">{warehouse.selectedIds.length}</strong> leads selected
           </span>
           <button
-            onClick={() => {
-              const selectedLeads = warehouse.leads.filter((l) => warehouse.selectedIds.includes(l.id));
-              handleExport(selectedLeads);
-            }}
+            onClick={() => setIsExportModalOpen(true)}
             className="flex items-center gap-1.5 rounded-md bg-navy px-3 py-1.5 font-bold text-cream hover:bg-dark"
           >
             <Download className="h-3.5 w-3.5 text-gold" />
-            <span>Export Selected Only</span>
+            <span>Export Selected ({warehouse.selectedIds.length})</span>
           </button>
         </div>
       )}
@@ -154,9 +158,22 @@ export const WarehouseView: React.FC = () => {
       <div className="flex-1 min-h-0 w-full">
         <LeadsTabulatorTable
           leads={warehouse.leads}
-          onExportSelected={(selected) => handleExport(selected)}
+          onExportSelected={() => setIsExportModalOpen(true)}
         />
       </div>
+
+      {/* Customized Export Modal */}
+      <ExportModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        onConfirmExport={handleConfirmCustomExport}
+        totalLeadsCount={warehouse.leads.length}
+        selectedLeadsCount={warehouse.selectedIds.length}
+        industries={warehouse.industries}
+        currentDateFilter={warehouse.filters.date}
+        currentIndustryFilter={warehouse.filters.industry}
+        isExporting={exporting}
+      />
     </div>
   );
 };
