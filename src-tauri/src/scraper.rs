@@ -482,7 +482,7 @@ pub async fn run_scraper(
 
                         let config = AppConfig::load();
                         if let Some(token) = config.session_token {
-                            let api_url = config.api_base_url.unwrap_or_else(|| "https://backend-central-api.onrender.com".to_string());
+                            let api_url = config.api_base_url.unwrap_or_else(|| "http://localhost:3001".to_string());
                             let client = Client::new();
                             let payload = serde_json::json!({
                                 "session_token": token,

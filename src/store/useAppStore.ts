@@ -46,8 +46,8 @@ export interface WarehouseFilters {
 
 interface AppState {
   // Navigation & Layout
-  activeView: 'home' | 'warehouse' | 'scraper';
-  setActiveView: (view: 'home' | 'warehouse' | 'scraper') => void;
+  activeView: 'home' | 'warehouse' | 'scraper' | 'settings';
+  setActiveView: (view: 'home' | 'warehouse' | 'scraper' | 'settings') => void;
   isSidebarCollapsed: boolean;
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;

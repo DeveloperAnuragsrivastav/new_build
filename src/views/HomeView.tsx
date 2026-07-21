@@ -1,7 +1,7 @@
 import React from 'react';
 import { MetricStrip } from '@/components/layout/MetricStrip';
 import { useAppStore } from '@/store/useAppStore';
-import { Database, Zap, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Database, Zap, Settings, ArrowRight, ShieldCheck } from 'lucide-react';
 
 export const HomeView: React.FC = () => {
   const { setActiveView, warehouse, scrapeJob } = useAppStore();
