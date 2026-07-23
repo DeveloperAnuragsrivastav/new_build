@@ -11,6 +11,7 @@ import { HomeView } from '@/views/HomeView';
 import { WarehouseView } from '@/views/WarehouseView';
 import { ScraperView } from '@/views/ScraperView';
 import { Loader2 } from 'lucide-react';
+import { UpdaterModal } from '@/components/common/UpdaterModal';
 
 export const App: React.FC = () => {
   const [initializing, setInitializing] = useState(true);
@@ -168,6 +169,9 @@ export const App: React.FC = () => {
 
       {/* Floating Toast Notification Layer */}
       <ToastContainer />
+      
+      {/* Auto-Updater Modal */}
+      <UpdaterModal />
     </div>
   );
 };

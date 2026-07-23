@@ -1,13 +1,13 @@
 use chromiumoxide::browser::{Browser, BrowserConfig};
 use futures::StreamExt;
+use regex::Regex;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{mpsc, Mutex};
-use regex::Regex;
-use serde_json::Value;
 
 use crate::config::AppConfig;
 use crate::scraper::guess_country;
@@ -42,13 +42,17 @@ fn email_pattern() -> &'static Regex {
 
 fn phone_pattern() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(\+?\d{1,3}[\s-]?)?(\(?\d{2,5}\)?[\s-]?)\d{3,4}[\s-]?\d{3,4}").unwrap())
+    RE.get_or_init(|| {
+        Regex::new(r"(\+?\d{1,3}[\s-]?)?(\(?\d{2,5}\)?[\s-]?)\d{3,4}[\s-]?\d{3,4}").unwrap()
+    })
 }
 
 fn link_pattern() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     // basic regex to find hrefs in a tags
-    RE.get_or_init(|| Regex::new(r#"(?i)href=["']([^"']*(?:contact|about|reach)[^"']*)["']"#).unwrap())
+    RE.get_or_init(|| {
+        Regex::new(r#"(?i)href=["']([^"']*(?:contact|about|reach)[^"']*)["']"#).unwrap()
+    })
 }
 
 fn auto_clip_url(raw_url: &str) -> String {
@@ -62,7 +66,9 @@ fn auto_clip_url(raw_url: &str) -> String {
 
 fn get_api_client() -> (Client, String) {
     let config = AppConfig::load();
-    let api_url = config.api_base_url.unwrap_or_else(|| "http://localhost:3001".to_string());
+    let api_url = config
+        .api_base_url
+        .unwrap_or_else(|| "http://localhost:3001".to_string());
     (Client::new(), api_url)
 }
 
@@ -73,7 +79,11 @@ async fn extract_contact_info(text: &str) -> (Option<String>, Option<String>) {
     if let Some(m) = email_pattern().find(text) {
         let e = m.as_str().to_lowercase();
         // Avoid common fake/system emails or image files
-        if !e.ends_with(".png") && !e.ends_with(".jpg") && !e.contains("sentry") && !e.contains("example") {
+        if !e.ends_with(".png")
+            && !e.ends_with(".jpg")
+            && !e.contains("sentry")
+            && !e.contains("example")
+        {
             email = Some(e);
         }
     }
@@ -93,11 +103,20 @@ async fn scan_tier_1_http(client: &Client, url: &str) -> (Option<String>, Option
     let mut phone = None;
 
     // Fetch homepage
-    if let Ok(resp) = client.get(url).timeout(Duration::from_secs(10)).send().await {
+    if let Ok(resp) = client
+        .get(url)
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+    {
         if let Ok(text) = resp.text().await {
             let (e, p) = extract_contact_info(&text).await;
-            if e.is_some() { email = e; }
-            if p.is_some() { phone = p; }
+            if e.is_some() {
+                email = e;
+            }
+            if p.is_some() {
+                phone = p;
+            }
 
             // If we didn't find both, let's try to find a contact page
             if email.is_none() || phone.is_none() {
@@ -108,9 +127,17 @@ async fn scan_tier_1_http(client: &Client, url: &str) -> (Option<String>, Option
                         if link_str.starts_with("http") {
                             contact_links.push(link_str.to_string());
                         } else if link_str.starts_with("/") {
-                            contact_links.push(format!("{}{}", url.trim_end_matches('/'), link_str));
+                            contact_links.push(format!(
+                                "{}{}",
+                                url.trim_end_matches('/'),
+                                link_str
+                            ));
                         } else {
-                            contact_links.push(format!("{}/{}", url.trim_end_matches('/'), link_str));
+                            contact_links.push(format!(
+                                "{}/{}",
+                                url.trim_end_matches('/'),
+                                link_str
+                            ));
                         }
                     }
                     if contact_links.len() >= 2 {
@@ -119,11 +146,20 @@ async fn scan_tier_1_http(client: &Client, url: &str) -> (Option<String>, Option
                 }
 
                 for cl in contact_links {
-                    if let Ok(c_resp) = client.get(&cl).timeout(Duration::from_secs(10)).send().await {
+                    if let Ok(c_resp) = client
+                        .get(&cl)
+                        .timeout(Duration::from_secs(10))
+                        .send()
+                        .await
+                    {
                         if let Ok(c_text) = c_resp.text().await {
                             let (ce, cp) = extract_contact_info(&c_text).await;
-                            if ce.is_some() && email.is_none() { email = ce; }
-                            if cp.is_some() && phone.is_none() { phone = cp; }
+                            if ce.is_some() && email.is_none() {
+                                email = ce;
+                            }
+                            if cp.is_some() && phone.is_none() {
+                                phone = cp;
+                            }
                         }
                     }
                     if email.is_some() && phone.is_some() {
@@ -143,19 +179,25 @@ pub async fn run_email_finder(
     queries: Vec<String>,
 ) -> Result<(), String> {
     let emit_log = |msg: &str, level: &str| {
-        let _ = app.emit("email_finder_log", EmailFinderLogEvent {
-            message: msg.to_string(),
-            level: level.to_string(),
-        });
+        let _ = app.emit(
+            "email_finder_log",
+            EmailFinderLogEvent {
+                message: msg.to_string(),
+                level: level.to_string(),
+            },
+        );
     };
 
     let emit_progress = |current: usize, total: usize, emails_found: usize, phones_found: usize| {
-        let _ = app.emit("email_finder_progress", EmailFinderProgressEvent {
-            current,
-            total,
-            emails_found,
-            phones_found,
-        });
+        let _ = app.emit(
+            "email_finder_progress",
+            EmailFinderProgressEvent {
+                current,
+                total,
+                emails_found,
+                phones_found,
+            },
+        );
     };
 
     emit_log("Starting Missing Email Finder...", "info");
@@ -165,16 +207,16 @@ pub async fn run_email_finder(
     let session_token = config.session_token.clone().unwrap_or_default();
 
     emit_log("Fetching leads from database...", "info");
-    
+
     // Fetch all leads
     let mut request = api_client.get(format!("{}/leads/get", api_url));
     request = request.query(&[("limit", "50000")]);
-    
+
     let res = request.send().await.map_err(|e| e.to_string())?;
     let data: Value = res.json().await.map_err(|e| e.to_string())?;
-    
+
     let leads = data["leads"].as_array().ok_or("Failed to parse leads")?;
-    
+
     // Filter leads missing email or contact AND matching our current queries
     let mut missing_leads = Vec::new();
     for lead in leads {
@@ -182,28 +224,37 @@ pub async fn run_email_finder(
         let contact = lead["contact"].as_str().unwrap_or("").trim();
         let website = lead["website"].as_str().unwrap_or("").trim();
         let source_query = lead["source_query"].as_str().unwrap_or("").trim();
-        
-        let matches_query = queries.is_empty() || queries.iter().any(|q| q.to_lowercase() == source_query.to_lowercase());
-        
+
+        let matches_query = queries.is_empty()
+            || queries
+                .iter()
+                .any(|q| q.to_lowercase() == source_query.to_lowercase());
+
         if matches_query && !website.is_empty() && (email.is_empty() || contact.is_empty()) {
             missing_leads.push((website.to_string(), source_query.to_string()));
         }
     }
-    
+
     missing_leads.sort_by(|a, b| a.0.cmp(&b.0));
     missing_leads.dedup_by(|a, b| a.0 == b.0); // Unique websites only
-    
+
     // Remove blacklisted domains
     missing_leads.retain(|w| {
-        !w.0.contains("facebook.com") && 
-        !w.0.contains("linkedin.com") && 
-        !w.0.contains("twitter.com") && 
-        !w.0.contains("instagram.com") &&
-        !w.0.contains("youtube.com")
+        !w.0.contains("facebook.com")
+            && !w.0.contains("linkedin.com")
+            && !w.0.contains("twitter.com")
+            && !w.0.contains("instagram.com")
+            && !w.0.contains("youtube.com")
     });
 
     let total_missing = missing_leads.len();
-    emit_log(&format!("Found {} unique websites missing contact info.", total_missing), "info");
+    emit_log(
+        &format!(
+            "Found {} unique websites missing contact info.",
+            total_missing
+        ),
+        "info",
+    );
     emit_progress(0, total_missing, 0, 0);
 
     if total_missing == 0 {
@@ -219,7 +270,7 @@ pub async fn run_email_finder(
 
     let mut emails_found = 0;
     let mut phones_found = 0;
-    
+
     // We'll prepare browser config just in case we need Tier 2
     let mut browser_opt = None;
 
@@ -231,7 +282,10 @@ pub async fn run_email_finder(
         }
 
         let root_url = auto_clip_url(&original_website);
-        emit_log(&format!("Scanning [{}/{}] {}...", idx + 1, total_missing, root_url), "info");
+        emit_log(
+            &format!("Scanning [{}/{}] {}...", idx + 1, total_missing, root_url),
+            "info",
+        );
 
         // Tier 1: Fast HTTP
         let (mut email, mut phone) = scan_tier_1_http(&http_client, &root_url).await;
@@ -239,63 +293,73 @@ pub async fn run_email_finder(
         // Tier 2: Chromium Fallback if either is missing
         if email.is_none() || phone.is_none() {
             emit_log("Running deep scan for missing info...", "warn");
-            
+
             if browser_opt.is_none() {
                 emit_log("Warming up deep scan engine...", "info");
-                
+
                 let mut builder = BrowserConfig::builder()
                     .arg("--no-sandbox")
                     .arg("--disable-setuid-sandbox")
                     .arg("--disable-dev-shm-usage")
                     .arg("--disable-gpu")
                     .arg("--headless=new");
-                    
+
                 if let Some(path) = &config.browser_path {
                     builder = builder.chrome_executable(path);
                 }
-                    
+
                 match builder.build() {
-                    Ok(b) => {
-                        match Browser::launch(b).await {
-                            Ok((browser, mut handler)) => {
-                                tokio::task::spawn(async move {
-                                    while let Some(_) = handler.next().await {}
-                                });
-                                browser_opt = Some(browser);
-                                emit_log("Deep scan engine ready.", "success");
-                            },
-                            Err(e) => emit_log(&format!("Deep scan engine failed to start: {}", e), "error"),
+                    Ok(b) => match Browser::launch(b).await {
+                        Ok((browser, mut handler)) => {
+                            tokio::task::spawn(async move {
+                                while let Some(_) = handler.next().await {}
+                            });
+                            browser_opt = Some(browser);
+                            emit_log("Deep scan engine ready.", "success");
+                        }
+                        Err(e) => {
+                            emit_log(&format!("Deep scan engine failed to start: {}", e), "error")
                         }
                     },
-                    Err(e) => emit_log(&format!("Deep scan engine configuration failed: {}", e), "error"),
+                    Err(e) => emit_log(
+                        &format!("Deep scan engine configuration failed: {}", e),
+                        "error",
+                    ),
                 }
             }
-            
+
             if let Some(browser) = &browser_opt {
                 emit_log(&format!("Deep scanning {}...", root_url), "info");
                 match browser.new_page(&root_url).await {
                     Ok(page) => {
                         let _ = page.wait_for_navigation().await;
                         tokio::time::sleep(Duration::from_secs(3)).await; // wait for JS render
-                        
-                        match page.evaluate("document.body.innerText || document.body.textContent").await {
+
+                        match page
+                            .evaluate("document.body.innerText || document.body.textContent")
+                            .await
+                        {
                             Ok(res) => {
                                 if let Some(text) = res.value().and_then(|v| v.as_str()) {
                                     let (ce, cp) = extract_contact_info(text).await;
-                                    if email.is_none() { email = ce; }
-                                    if phone.is_none() { phone = cp; }
-                                    
+                                    if email.is_none() {
+                                        email = ce;
+                                    }
+                                    if phone.is_none() {
+                                        phone = cp;
+                                    }
+
                                     if email.is_none() && phone.is_none() {
                                         emit_log("Deep scan found no additional contacts.", "warn");
                                     }
                                 } else {
                                     emit_log("Deep scan found no readable text.", "warn");
                                 }
-                            },
+                            }
                             Err(e) => emit_log(&format!("Deep scan read error: {}", e), "error"),
                         }
                         let _ = page.close().await;
-                    },
+                    }
                     Err(e) => emit_log(&format!("Deep scan failed to open page: {}", e), "error"),
                 }
             } else {
@@ -306,11 +370,14 @@ pub async fn run_email_finder(
         if email.is_some() || phone.is_some() {
             let e_str = email.clone().unwrap_or_default();
             let p_str = phone.clone().unwrap_or_default();
-            
-            emit_log(&format!("Found -> Email: '{}', Phone: '{}'", e_str, p_str), "success");
-            
+
+            emit_log(
+                &format!("Found -> Email: '{}', Phone: '{}'", e_str, p_str),
+                "success",
+            );
+
             let country = guess_country(&p_str, &root_url, &e_str, &source_query);
-            
+
             // Upload to central-api
             let payload = serde_json::json!({
                 "session_token": session_token,
@@ -319,8 +386,13 @@ pub async fn run_email_finder(
                 "contact": p_str,
                 "country": country
             });
-            
-            if let Ok(resp) = api_client.put(format!("{}/leads/update-contact", api_url)).json(&payload).send().await {
+
+            if let Ok(resp) = api_client
+                .put(format!("{}/leads/update-contact", api_url))
+                .json(&payload)
+                .send()
+                .await
+            {
                 if resp.status().is_success() {
                     if !e_str.is_empty() {
                         emails_found += 1;
@@ -335,12 +407,18 @@ pub async fn run_email_finder(
         }
 
         emit_progress(idx + 1, total_missing, emails_found, phones_found);
-        
+
         // Anti-bot delay
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
 
-    emit_log(&format!("Email Finder completed. Found {} emails and {} phones.", emails_found, phones_found), "success");
+    emit_log(
+        &format!(
+            "Email Finder completed. Found {} emails and {} phones.",
+            emails_found, phones_found
+        ),
+        "success",
+    );
     let _ = app.emit("email_finder_completed", ());
     Ok(())
 }

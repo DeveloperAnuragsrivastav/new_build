@@ -35,5 +35,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU2NkI1NDE1MTU4NUU1NzcKUldSMzVZVVZGVlJyVm5uM2hTRVh6WjBRVVpEaXZSUUlLUGhaeTNmcjlnenFoZ3FvUEo3eDRtdDkK",
+      "endpoints": [
+        "https://github.com/DeveloperAnuragsrivastav/backend_central_api/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

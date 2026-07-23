@@ -1,15 +1,17 @@
+use crate::config::AppConfig;
 use chromiumoxide::browser::{Browser, BrowserConfig};
+use chromiumoxide::cdp::browser_protocol::page::{
+    EventScreencastFrame, ScreencastFrameAckParams, StartScreencastFormat, StartScreencastParams,
+};
 use chromiumoxide::Page;
-use chromiumoxide::cdp::browser_protocol::page::{StartScreencastParams, EventScreencastFrame, ScreencastFrameAckParams, StartScreencastFormat};
 use futures::StreamExt;
+use regex::Regex;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{mpsc, Mutex};
-use regex::Regex;
-use crate::config::AppConfig;
 
 /// Prod-level Error type for the scraper engine
 #[derive(Debug, Serialize, Deserialize)]
@@ -27,7 +29,9 @@ impl std::error::Error for ScraperError {}
 
 impl From<Box<dyn std::error::Error + Send + Sync>> for ScraperError {
     fn from(err: Box<dyn std::error::Error + Send + Sync>) -> Self {
-        ScraperError { message: err.to_string() }
+        ScraperError {
+            message: err.to_string(),
+        }
     }
 }
 
@@ -39,7 +43,9 @@ impl From<String> for ScraperError {
 
 impl From<&str> for ScraperError {
     fn from(s: &str) -> Self {
-        ScraperError { message: s.to_string() }
+        ScraperError {
+            message: s.to_string(),
+        }
     }
 }
 
@@ -55,7 +61,7 @@ pub enum ScraperCommand {
 #[derive(Clone, Serialize)]
 pub struct ScraperLogEvent {
     pub message: String,
-    pub level: String, 
+    pub level: String,
 }
 
 #[derive(Clone, Serialize)]
@@ -86,32 +92,36 @@ fn email_pattern() -> &'static Regex {
 
 fn phone_pattern() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(\+?\d{1,3}[\s-]?)?(\(?\d{2,5}\)?[\s-]?)\d{3,4}[\s-]?\d{3,4}").unwrap())
+    RE.get_or_init(|| {
+        Regex::new(r"(\+?\d{1,3}[\s-]?)?(\(?\d{2,5}\)?[\s-]?)\d{3,4}[\s-]?\d{3,4}").unwrap()
+    })
 }
 
 fn guess_industry(query: &str, text: &str) -> String {
     // 1. Dynamically extract industry from the search query
     let mut cleaned_terms = Vec::new();
-    
+
     for token in query.split_whitespace() {
         // Skip search operators and emails
         if token.contains(':') || token.starts_with('-') || token.contains('@') {
             continue;
         }
-        
+
         let clean_token = token.replace("\"", "").replace("'", "");
         let lower = clean_token.to_lowercase();
-        
+
         // Stop at common location prepositions
-        if lower == "in" || lower == "near" || lower == "at" || lower == "for" || lower == "around" {
+        if lower == "in" || lower == "near" || lower == "at" || lower == "for" || lower == "around"
+        {
             break;
         }
-        
+
         if !clean_token.is_empty() {
             let mut c = clean_token.chars();
             if let Some(first) = c.next() {
-                let title_cased = first.to_uppercase().collect::<String>() + &c.as_str().to_lowercase();
-                
+                let title_cased =
+                    first.to_uppercase().collect::<String>() + &c.as_str().to_lowercase();
+
                 // Preserve common acronyms
                 if title_cased.to_lowercase() == "seo" {
                     cleaned_terms.push("SEO".to_string());
@@ -123,7 +133,7 @@ fn guess_industry(query: &str, text: &str) -> String {
             }
         }
     }
-    
+
     let dynamic_industry = cleaned_terms.join(" ");
     if !dynamic_industry.is_empty() {
         return dynamic_industry;
@@ -144,7 +154,7 @@ fn guess_industry(query: &str, text: &str) -> String {
     ];
 
     for (kw, ind) in keywords {
-        if text_lower.contains(kw) { 
+        if text_lower.contains(kw) {
             return ind.to_string();
         }
     }
@@ -171,16 +181,38 @@ fn clean_url(raw_url: &str) -> String {
 
 pub fn guess_country(phone: &str, url: &str, email: &str, query: &str) -> String {
     // 1. Check Phone Prefix
-    let p = phone.replace(" ", "").replace("-", "").replace("(", "").replace(")", "");
-    if p.starts_with("+44") || p.starts_with("44") && p.len() == 12 { return "United Kingdom".to_string(); }
-    if p.starts_with("+1") { return "United States/Canada".to_string(); }
-    if p.starts_with("+61") { return "Australia".to_string(); }
-    if p.starts_with("+91") { return "India".to_string(); }
-    if p.starts_with("+64") { return "New Zealand".to_string(); }
-    if p.starts_with("+27") { return "South Africa".to_string(); }
-    if p.starts_with("+353") { return "Ireland".to_string(); }
-    if p.starts_with("+49") { return "Germany".to_string(); }
-    if p.starts_with("+33") { return "France".to_string(); }
+    let p = phone
+        .replace(" ", "")
+        .replace("-", "")
+        .replace("(", "")
+        .replace(")", "");
+    if p.starts_with("+44") || p.starts_with("44") && p.len() == 12 {
+        return "United Kingdom".to_string();
+    }
+    if p.starts_with("+1") {
+        return "United States/Canada".to_string();
+    }
+    if p.starts_with("+61") {
+        return "Australia".to_string();
+    }
+    if p.starts_with("+91") {
+        return "India".to_string();
+    }
+    if p.starts_with("+64") {
+        return "New Zealand".to_string();
+    }
+    if p.starts_with("+27") {
+        return "South Africa".to_string();
+    }
+    if p.starts_with("+353") {
+        return "Ireland".to_string();
+    }
+    if p.starts_with("+49") {
+        return "Germany".to_string();
+    }
+    if p.starts_with("+33") {
+        return "France".to_string();
+    }
 
     // 2. Check URL / Email TLD
     let tlds = [
@@ -209,7 +241,6 @@ pub fn guess_country(phone: &str, url: &str, email: &str, query: &str) -> String
         ("london", "United Kingdom"),
         ("manchester", "United Kingdom"),
         ("birmingham", "United Kingdom"),
-        
         ("us", "United States"),
         ("united states", "United States"),
         ("usa", "United States"),
@@ -218,24 +249,19 @@ pub fn guess_country(phone: &str, url: &str, email: &str, query: &str) -> String
         ("chicago", "United States"),
         ("houston", "United States"),
         ("miami", "United States"),
-        
         ("australia", "Australia"),
         ("sydney", "Australia"),
         ("melbourne", "Australia"),
         ("brisbane", "Australia"),
-        
         ("india", "India"),
         ("delhi", "India"),
         ("mumbai", "India"),
         ("bangalore", "India"),
-        
         ("canada", "Canada"),
         ("toronto", "Canada"),
         ("vancouver", "Canada"),
-        
         ("new zealand", "New Zealand"),
         ("auckland", "New Zealand"),
-        
         ("south africa", "South Africa"),
         ("cape town", "South Africa"),
         ("johannesburg", "South Africa"),
@@ -243,7 +269,11 @@ pub fn guess_country(phone: &str, url: &str, email: &str, query: &str) -> String
 
     for (loc, country) in &locations {
         // basic word boundary check
-        if q.contains(&format!(" {} ", loc)) || q.starts_with(&format!("{} ", loc)) || q.ends_with(&format!(" {}", loc)) || q == *loc {
+        if q.contains(&format!(" {} ", loc))
+            || q.starts_with(&format!("{} ", loc))
+            || q.ends_with(&format!(" {}", loc))
+            || q == *loc
+        {
             return country.to_string();
         }
     }
@@ -258,32 +288,40 @@ pub async fn run_scraper(
     _proxy: Option<String>,
     mut rx: mpsc::Receiver<ScraperCommand>,
 ) -> Result<(), ScraperError> {
-    
     let emit_log = |msg: &str, level: &str| {
-        let _ = app.emit("scraper_log", ScraperLogEvent {
-            message: msg.to_string(),
-            level: level.to_string(),
-        });
+        let _ = app.emit(
+            "scraper_log",
+            ScraperLogEvent {
+                message: msg.to_string(),
+                level: level.to_string(),
+            },
+        );
     };
 
     let emit_progress = |current: usize, total: usize, leads: usize| {
-        let _ = app.emit("scraper_progress", ScraperProgressEvent {
-            current_query: current,
-            total_queries: total,
-            leads_found: leads,
-        });
+        let _ = app.emit(
+            "scraper_progress",
+            ScraperProgressEvent {
+                current_query: current,
+                total_queries: total,
+                leads_found: leads,
+            },
+        );
     };
 
     emit_log("Initializing Lead Finder Chrome Engine...", "info");
 
     let app_config = AppConfig::load();
-    let timestamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
-    
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+
     let profile_dir = dirs::data_dir()
         .unwrap_or_else(|| std::env::temp_dir())
         .join("lead_scraper_persistent_profile");
     std::fs::create_dir_all(&profile_dir).unwrap();
-    
+
     let mut builder = BrowserConfig::builder()
         .arg("--no-sandbox")
         .arg("--disable-setuid-sandbox")
@@ -356,18 +394,23 @@ pub async fn run_scraper(
 
             a
         });
-    
+
     if let Some(path) = &app_config.browser_path {
         builder = builder.chrome_executable(path);
     }
-    
+
     let builder = builder.with_head();
-    
+
     let config = builder.build().map_err(|e| ScraperError::from(e))?;
-    
+
     let (browser, mut handler) = match Browser::launch(config).await {
         Ok(b) => b,
-        Err(e) => return Err(ScraperError::from(format!("Failed to launch browser: {}", e)))
+        Err(e) => {
+            return Err(ScraperError::from(format!(
+                "Failed to launch browser: {}",
+                e
+            )))
+        }
     };
 
     let handler_task = tokio::task::spawn(async move {
@@ -380,8 +423,11 @@ pub async fn run_scraper(
 
     emit_log("Browser launched successfully.", "success");
 
-    let page = browser.new_page("about:blank").await.map_err(|e| ScraperError::from(format!("Failed to open page: {}", e)))?;
-    
+    let page = browser
+        .new_page("about:blank")
+        .await
+        .map_err(|e| ScraperError::from(format!("Failed to open page: {}", e)))?;
+
     // Inject bot evasion scripts before navigating to prevent infinite CAPTCHAs
     let evasion_script = r#"
         Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
@@ -390,10 +436,13 @@ pub async fn run_scraper(
         Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
     "#;
     let _ = page.evaluate_on_new_document(evasion_script).await;
-    
+
     // Now safely navigate to Google
-    let _ = page.goto("https://www.google.com").await.map_err(|e| ScraperError::from(format!("Failed to navigate to Google: {}", e)))?;
-    
+    let _ = page
+        .goto("https://www.google.com")
+        .await
+        .map_err(|e| ScraperError::from(format!("Failed to navigate to Google: {}", e)))?;
+
     // Store page globally for click passing
     {
         let state = app.state::<ScraperState>();
@@ -402,8 +451,11 @@ pub async fn run_scraper(
     }
 
     // Set up Screencast
-    let mut frame_events = page.event_listener::<EventScreencastFrame>().await.map_err(|e| ScraperError::from(e.to_string()))?;
-    
+    let mut frame_events = page
+        .event_listener::<EventScreencastFrame>()
+        .await
+        .map_err(|e| ScraperError::from(e.to_string()))?;
+
     // Tell Chrome to start screencasting
     let start_screencast = StartScreencastParams::builder()
         .format(StartScreencastFormat::Jpeg)
@@ -411,34 +463,45 @@ pub async fn run_scraper(
         .max_width(1024)
         .max_height(768)
         .build();
-    page.execute(start_screencast).await.map_err(|e| ScraperError::from(e.to_string()))?;
+    page.execute(start_screencast)
+        .await
+        .map_err(|e| ScraperError::from(e.to_string()))?;
 
     let app_clone = app.clone();
     let page_clone = page.clone();
-    
+
     // Spawn task to forward frames to Tauri
     let frame_task = tokio::spawn(async move {
         while let Some(event) = frame_events.next().await {
-            let _ = app_clone.emit("scraper_frame", ScraperFrameEvent {
-                data: event.data.clone().into(),
-                session_id: event.session_id,
-                device_width: event.metadata.device_width,
-                device_height: event.metadata.device_height,
-            });
-            let ack = ScreencastFrameAckParams::builder().session_id(event.session_id).build().unwrap();
+            let _ = app_clone.emit(
+                "scraper_frame",
+                ScraperFrameEvent {
+                    data: event.data.clone().into(),
+                    session_id: event.session_id,
+                    device_width: event.metadata.device_width,
+                    device_height: event.metadata.device_height,
+                },
+            );
+            let ack = ScreencastFrameAckParams::builder()
+                .session_id(event.session_id)
+                .build()
+                .unwrap();
             let _ = page_clone.execute(ack).await;
         }
     });
 
     let mut total_leads_found = 0;
-    
+
     for (idx, query) in queries.iter().enumerate() {
         emit_progress(idx + 1, queries.len(), total_leads_found);
-        emit_log(&format!("Processing query {}/{} : {}", idx + 1, queries.len(), query), "info");
-        
+        emit_log(
+            &format!("Processing query {}/{} : {}", idx + 1, queries.len(), query),
+            "info",
+        );
+
         let mut start = 0;
         let mut page_num = 1;
-        
+
         loop {
             // Check for pause/stop signals
             match rx.try_recv() {
@@ -469,9 +532,13 @@ pub async fn run_scraper(
                 _ => {}
             }
 
-            let search_url = format!("https://www.google.com/search?q={}&start={}", urlencoding::encode(query), start);
+            let search_url = format!(
+                "https://www.google.com/search?q={}&start={}",
+                urlencoding::encode(query),
+                start
+            );
             emit_log(&format!("Navigating to page {}...", page_num), "info");
-            
+
             if let Err(e) = page.goto(&search_url).await {
                 emit_log(&format!("Navigation error: {}. Retrying...", e), "error");
                 tokio::time::sleep(Duration::from_secs(2)).await;
@@ -479,7 +546,13 @@ pub async fn run_scraper(
             }
 
             if let Err(e) = page.wait_for_navigation().await {
-                emit_log(&format!("Wait for navigation timed out (safe to ignore if page loaded): {}", e), "warn");
+                emit_log(
+                    &format!(
+                        "Wait for navigation timed out (safe to ignore if page loaded): {}",
+                        e
+                    ),
+                    "warn",
+                );
             }
 
             // HUMAN BEHAVIOR EVASION: Randomly scroll down the page slowly to mimic reading
@@ -497,18 +570,24 @@ pub async fn run_scraper(
                 })();
             "#;
             let _ = page.evaluate(scroll_script).await;
-            
+
             // Wait while scrolling happens
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as u64;
             let read_delay = 2000 + (now % 3000); // 2-5 seconds
             tokio::time::sleep(Duration::from_millis(read_delay)).await;
 
             // Continuous CAPTCHA check loop (handles multiple consecutive CAPTCHAs)
             loop {
                 if page.find_element("form#captcha-form").await.is_ok() {
-                    emit_log("CAPTCHA detected! Please solve it in the canvas view.", "error");
+                    emit_log(
+                        "CAPTCHA detected! Please solve it in the canvas view.",
+                        "error",
+                    );
                     let _ = app.emit("captcha_detected", ());
-                    
+
                     loop {
                         tokio::select! {
                             _ = tokio::time::sleep(Duration::from_secs(3)) => {
@@ -559,26 +638,39 @@ pub async fn run_scraper(
                     return results;
                 })();
             "#;
-            
+
             let content_res = page.evaluate(extract_script).await;
-            
+
             if let Ok(res) = content_res {
                 if let Some(results) = res.value().and_then(|v| v.as_array()) {
                     let mut page_leads = Vec::new();
-                    
+
                     for item in results {
-                        let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("").trim();
-                        let raw_url = item.get("url").and_then(|v| v.as_str()).unwrap_or("").trim();
-                        let snippet = item.get("snippet").and_then(|v| v.as_str()).unwrap_or("").trim();
-                        
+                        let title = item
+                            .get("title")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim();
+                        let raw_url = item
+                            .get("url")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim();
+                        let snippet = item
+                            .get("snippet")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim();
+
                         if !raw_url.starts_with("http") || title.is_empty() {
                             continue;
                         }
-                        
+
                         let website = clean_url(raw_url);
                         let email = email_pattern().find(snippet).map_or("", |m| m.as_str());
                         let contact = phone_pattern().find(snippet).map_or("", |m| m.as_str());
-                        let industry = guess_industry(query, &format!("{} {} {}", title, title, snippet));
+                        let industry =
+                            guess_industry(query, &format!("{} {} {}", title, title, snippet));
                         let country = guess_country(contact, &website, email, query);
 
                         page_leads.push(serde_json::json!({
@@ -593,63 +685,101 @@ pub async fn run_scraper(
                             "source_query": query,
                         }));
                     }
-                    
+
                     if !page_leads.is_empty() {
                         total_leads_found += page_leads.len();
-                        emit_log(&format!("Extracted {} leads from page {}.", page_leads.len(), page_num), "success");
-                        
-                        let _ = app.emit("scraper_progress", ScraperProgressEvent {
-                            current_query: idx + 1,
-                            total_queries: queries.len(),
-                            leads_found: total_leads_found
-                        });
+                        emit_log(
+                            &format!(
+                                "Extracted {} leads from page {}.",
+                                page_leads.len(),
+                                page_num
+                            ),
+                            "success",
+                        );
+
+                        let _ = app.emit(
+                            "scraper_progress",
+                            ScraperProgressEvent {
+                                current_query: idx + 1,
+                                total_queries: queries.len(),
+                                leads_found: total_leads_found,
+                            },
+                        );
 
                         let config = AppConfig::load();
                         if let Some(token) = config.session_token {
-                            let api_url = config.api_base_url.unwrap_or_else(|| "http://localhost:3001".to_string());
+                            let api_url = config
+                                .api_base_url
+                                .unwrap_or_else(|| "http://localhost:3001".to_string());
                             let client = Client::new();
                             let payload = serde_json::json!({
                                 "session_token": token,
                                 "leads": page_leads
                             });
-                            
-                            match client.post(format!("{}/leads/upload", api_url)).json(&payload).send().await {
+
+                            match client
+                                .post(format!("{}/leads/upload", api_url))
+                                .json(&payload)
+                                .send()
+                                .await
+                            {
                                 Ok(resp) if resp.status().is_success() => {
                                     emit_log("Successfully uploaded leads to Central API.", "info");
                                 }
                                 Ok(resp) => {
-                                    emit_log(&format!("Failed to upload leads. API responded with status {}", resp.status()), "error");
+                                    emit_log(
+                                        &format!(
+                                            "Failed to upload leads. API responded with status {}",
+                                            resp.status()
+                                        ),
+                                        "error",
+                                    );
                                 }
                                 Err(e) => {
-                                    emit_log(&format!("Network error uploading leads: {}", e), "error");
+                                    emit_log(
+                                        &format!("Network error uploading leads: {}", e),
+                                        "error",
+                                    );
                                 }
                             }
                         }
                     } else {
-                        emit_log("No leads extracted on this page. Reached end of results.", "warn");
-                        break; 
+                        emit_log(
+                            "No leads extracted on this page. Reached end of results.",
+                            "warn",
+                        );
+                        break;
                     }
                 }
             }
 
             start += 10;
             page_num += 1;
-            
+
             // HUMAN BEHAVIOR EVASION: Random delay between pages
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as u64;
             let page_delay = 3000 + (now % 3000); // 3-6 seconds delay between pages
             tokio::time::sleep(Duration::from_millis(page_delay)).await;
-            
+
             if page_num > 50 {
-                emit_log("Reached 50 pages depth limit (500 leads). Moving to next query.", "warn");
+                emit_log(
+                    "Reached 50 pages depth limit (500 leads). Moving to next query.",
+                    "warn",
+                );
                 break;
             }
         }
-        
+
         // HUMAN BEHAVIOR EVASION: Large random delay between entirely new queries
         if idx < queries.len() - 1 {
             emit_log("Human emulation: Resting before next query...", "info");
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as u64;
             let query_delay = 8000 + (now % 7000); // 8-15 seconds delay between queries
             tokio::time::sleep(Duration::from_millis(query_delay)).await;
         }

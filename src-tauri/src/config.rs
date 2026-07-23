@@ -5,7 +5,6 @@
 /// - User's own query list content (working list, not shared data)
 ///
 /// This is NOT the leads database — leads are always centralized via the API.
-
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -50,9 +49,7 @@ impl AppConfig {
         let path = Self::config_path();
         if path.exists() {
             match fs::read_to_string(&path) {
-                Ok(content) => {
-                    serde_json::from_str(&content).unwrap_or_default()
-                }
+                Ok(content) => serde_json::from_str(&content).unwrap_or_default(),
                 Err(_) => Self::default(),
             }
         } else {

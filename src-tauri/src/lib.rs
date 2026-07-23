@@ -1,18 +1,18 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 
 mod config;
-mod scraper;
 mod email_finder;
+mod scraper;
 
 use config::AppConfig;
-use scraper::{run_scraper, ScraperCommand, ScraperState};
 use email_finder::{run_email_finder, EmailFinderCommand, EmailFinderState};
-use tokio::sync::{mpsc, Mutex};
-use tauri::{AppHandle, State, Emitter};
 use reqwest::Client;
+use rust_xlsxwriter::{Format, Workbook};
+use scraper::{run_scraper, ScraperCommand, ScraperState};
 use serde_json::Value;
-use rust_xlsxwriter::{Workbook, Format};
 use std::path::PathBuf;
+use tauri::{AppHandle, Emitter, State};
+use tokio::sync::{mpsc, Mutex};
 
 /// Returns the current app version and basic status info.
 /// Used by the frontend to verify the Tauri bridge is working.
@@ -32,14 +32,18 @@ async fn get_cached_session() -> Result<serde_json::Value, String> {
     let config = AppConfig::load();
     if let Some(user_id) = config.user_id.clone() {
         // Try to re-authenticate with the API to get a fresh session token
-        let api_url = config.api_base_url.clone().unwrap_or_else(|| "http://localhost:3001".to_string());
+        let api_url = config
+            .api_base_url
+            .clone()
+            .unwrap_or_else(|| "http://localhost:3001".to_string());
         let client = Client::new();
-        
-        let res = client.post(format!("{}/auth/verify", api_url))
+
+        let res = client
+            .post(format!("{}/auth/verify", api_url))
             .json(&serde_json::json!({ "user_id": user_id }))
             .send()
             .await;
-            
+
         if let Ok(resp) = res {
             if resp.status().is_success() {
                 if let Ok(data) = resp.json::<serde_json::Value>().await {
@@ -50,7 +54,7 @@ async fn get_cached_session() -> Result<serde_json::Value, String> {
                             new_config.session_token = Some(token.to_string());
                             let _ = new_config.save();
                         }
-                        
+
                         return Ok(serde_json::json!({
                             "logged_in": true,
                             "session_token": data["session_token"],
@@ -61,7 +65,7 @@ async fn get_cached_session() -> Result<serde_json::Value, String> {
             }
         }
     }
-    
+
     Ok(serde_json::json!({
         "logged_in": false
     }))
@@ -78,10 +82,13 @@ fn is_setup_done() -> bool {
 #[tauri::command]
 async fn login(user_id: String) -> Result<Value, String> {
     let config = AppConfig::load();
-    let api_url = config.api_base_url.unwrap_or_else(|| "http://localhost:3001".to_string());
-    
+    let api_url = config
+        .api_base_url
+        .unwrap_or_else(|| "http://localhost:3001".to_string());
+
     let client = Client::new();
-    let res = client.post(format!("{}/auth/verify", api_url))
+    let res = client
+        .post(format!("{}/auth/verify", api_url))
         .json(&serde_json::json!({ "user_id": user_id }))
         .send()
         .await
@@ -89,23 +96,26 @@ async fn login(user_id: String) -> Result<Value, String> {
 
     if res.status().is_success() {
         let data: Value = res.json().await.map_err(|e| e.to_string())?;
-        
+
         // If login successful, save token locally
         if data["valid"].as_bool().unwrap_or(false) {
             let mut new_config = AppConfig::load();
             if let Some(token) = data["session_token"].as_str() {
                 new_config.session_token = Some(token.to_string());
                 new_config.user_id = Some(user_id);
-                // We're ignoring the error here for simplicity in the command, 
+                // We're ignoring the error here for simplicity in the command,
                 // but in a real app you might want to handle it.
                 let _ = new_config.save();
             }
         }
-        
+
         Ok(data)
     } else {
         // Try to parse error message from API
-        let data: Value = res.json().await.unwrap_or(serde_json::json!({"error": "Failed to connect to API"}));
+        let data: Value = res
+            .json()
+            .await
+            .unwrap_or(serde_json::json!({"error": "Failed to connect to API"}));
         Err(data["error"].as_str().unwrap_or("Login failed").to_string())
     }
 }
@@ -122,54 +132,80 @@ fn logout() -> Result<(), String> {
 /// Helper to get the API client and base URL
 fn get_api_client() -> (Client, String) {
     let config = AppConfig::load();
-    let api_url = config.api_base_url.unwrap_or_else(|| "http://localhost:3001".to_string());
+    let api_url = config
+        .api_base_url
+        .unwrap_or_else(|| "http://localhost:3001".to_string());
     (Client::new(), api_url)
 }
 
 #[tauri::command]
 async fn get_stats() -> Result<Value, String> {
     let (client, api_url) = get_api_client();
-    let res = client.get(format!("{}/leads/stats", api_url))
-        .send().await.map_err(|e| e.to_string())?;
+    let res = client
+        .get(format!("{}/leads/stats", api_url))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
     res.json().await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 async fn get_industries() -> Result<Value, String> {
     let (client, api_url) = get_api_client();
-    let res = client.get(format!("{}/leads/industries", api_url))
-        .send().await.map_err(|e| e.to_string())?;
+    let res = client
+        .get(format!("{}/leads/industries", api_url))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
     res.json().await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn get_leads(filter: Option<String>, industry: Option<String>, search: Option<String>, source_query: Option<String>) -> Result<Value, String> {
+async fn get_leads(
+    filter: Option<String>,
+    industry: Option<String>,
+    search: Option<String>,
+    source_query: Option<String>,
+) -> Result<Value, String> {
     let (client, api_url) = get_api_client();
     let mut request = client.get(format!("{}/leads/get", api_url));
-    
-    if let Some(f) = filter { request = request.query(&[("filter", f)]); }
-    if let Some(i) = industry { request = request.query(&[("industry", i)]); }
-    if let Some(s) = search { request = request.query(&[("search", s)]); }
-    
+
+    if let Some(f) = filter {
+        request = request.query(&[("filter", f)]);
+    }
+    if let Some(i) = industry {
+        request = request.query(&[("industry", i)]);
+    }
+    if let Some(s) = search {
+        request = request.query(&[("search", s)]);
+    }
+
     let res = request.send().await.map_err(|e| e.to_string())?;
     let mut data: Value = res.json().await.map_err(|e| e.to_string())?;
-    
+
     if let Some(q) = source_query {
         if !q.is_empty() {
             if let Some(leads) = data["leads"].as_array_mut() {
                 leads.retain(|lead| {
-                    lead["source_query"].as_str().unwrap_or("").to_lowercase().contains(&q.to_lowercase())
+                    lead["source_query"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_lowercase()
+                        .contains(&q.to_lowercase())
                 });
             }
         }
     }
-    
+
     Ok(data)
 }
 
 fn sanitize_sheet_name(name: &str) -> String {
     let invalid_chars = [':', '\\', '/', '?', '*', '[', ']'];
-    let clean: String = name.chars().filter(|c| !invalid_chars.contains(c)).collect();
+    let clean: String = name
+        .chars()
+        .filter(|c| !invalid_chars.contains(c))
+        .collect();
     let clean_trimmed = clean.trim();
     if clean_trimmed.is_empty() {
         "Sheet1".to_string()
@@ -251,12 +287,18 @@ async fn export_leads(
     let res = request.send().await.map_err(|e| e.to_string())?;
     let mut data: Value = res.json().await.map_err(|e| e.to_string())?;
 
-    let leads_list = data["leads"].as_array_mut().ok_or("Failed to parse leads")?;
+    let leads_list = data["leads"]
+        .as_array_mut()
+        .ok_or("Failed to parse leads")?;
 
     if let Some(q) = source_query {
         if !q.is_empty() {
             leads_list.retain(|lead| {
-                lead["source_query"].as_str().unwrap_or("").to_lowercase().contains(&q.to_lowercase())
+                lead["source_query"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_lowercase()
+                    .contains(&q.to_lowercase())
             });
         }
     }
@@ -290,10 +332,15 @@ async fn export_leads(
     let category_mode = categorize_by.as_deref().unwrap_or("none");
 
     if category_mode == "industry" {
-        let mut industries_map: std::collections::BTreeMap<String, Vec<&Value>> = std::collections::BTreeMap::new();
+        let mut industries_map: std::collections::BTreeMap<String, Vec<&Value>> =
+            std::collections::BTreeMap::new();
         for lead in leads_list.iter() {
             let ind = lead["industry"].as_str().unwrap_or("Uncategorized").trim();
-            let key = if ind.is_empty() { "Uncategorized".to_string() } else { ind.to_string() };
+            let key = if ind.is_empty() {
+                "Uncategorized".to_string()
+            } else {
+                ind.to_string()
+            };
             industries_map.entry(key).or_default().push(lead);
         }
 
@@ -311,10 +358,18 @@ async fn export_leads(
             }
         }
     } else if category_mode == "date" {
-        let mut date_map: std::collections::BTreeMap<String, Vec<&Value>> = std::collections::BTreeMap::new();
+        let mut date_map: std::collections::BTreeMap<String, Vec<&Value>> =
+            std::collections::BTreeMap::new();
         for lead in leads_list.iter() {
-            let dt = lead["date_collected"].as_str().unwrap_or("Unknown Date").trim();
-            let key = if dt.is_empty() { "Unknown Date".to_string() } else { dt.to_string() };
+            let dt = lead["date_collected"]
+                .as_str()
+                .unwrap_or("Unknown Date")
+                .trim();
+            let key = if dt.is_empty() {
+                "Unknown Date".to_string()
+            } else {
+                dt.to_string()
+            };
             date_map.entry(key).or_default().push(lead);
         }
 
@@ -341,16 +396,27 @@ async fn export_leads(
 
     let default_path = dirs::download_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join(format!("leads_export_{}.xlsx", chrono::Local::now().format("%Y%m%d_%H%M%S")));
+        .join(format!(
+            "leads_export_{}.xlsx",
+            chrono::Local::now().format("%Y%m%d_%H%M%S")
+        ));
 
     workbook.save(&default_path).map_err(|e| e.to_string())?;
 
     #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg("-R").arg(&default_path).spawn();
+    let _ = std::process::Command::new("open")
+        .arg("-R")
+        .arg(&default_path)
+        .spawn();
     #[cfg(target_os = "windows")]
-    let _ = std::process::Command::new("explorer").arg("/select,").arg(&default_path).spawn();
+    let _ = std::process::Command::new("explorer")
+        .arg("/select,")
+        .arg(&default_path)
+        .spawn();
     #[cfg(target_os = "linux")]
-    let _ = std::process::Command::new("xdg-open").arg(default_path.parent().unwrap_or(std::path::Path::new("."))).spawn();
+    let _ = std::process::Command::new("xdg-open")
+        .arg(default_path.parent().unwrap_or(std::path::Path::new(".")))
+        .spawn();
 
     Ok(default_path.to_string_lossy().to_string())
 }
@@ -361,16 +427,16 @@ async fn start_scraper(
     state: State<'_, ScraperState>,
     queries: Vec<String>,
     headless: bool,
-    proxy: Option<String>
+    proxy: Option<String>,
 ) -> Result<(), String> {
     let (tx, rx) = mpsc::channel(32);
-    
+
     // Store the sender in global state so we can pause/stop it
     {
         let mut tx_lock = state.tx.lock().await;
         *tx_lock = Some(tx);
     }
-    
+
     // Spawn the scraper task in the background
     tauri::async_runtime::spawn(async move {
         if let Err(e) = run_scraper(app, queries, headless, proxy, rx).await {
@@ -415,13 +481,13 @@ async fn start_email_finder(
     queries: Vec<String>,
 ) -> Result<(), String> {
     let (tx, rx) = mpsc::channel(32);
-    
+
     // Store the sender in global state so we can stop it
     {
         let mut tx_lock = state.tx.lock().await;
         *tx_lock = Some(tx);
     }
-    
+
     // Spawn the email finder task in the background
     tauri::async_runtime::spawn(async move {
         if let Err(e) = run_email_finder(app, rx, queries).await {
@@ -445,8 +511,10 @@ async fn stop_email_finder(state: State<'_, EmailFinderState>) -> Result<(), Str
 async fn send_click(state: State<'_, ScraperState>, x: f64, y: f64) -> Result<(), String> {
     let p_lock = state.page.lock().await;
     if let Some(page) = &*p_lock {
-        use chromiumoxide::cdp::browser_protocol::input::{DispatchMouseEventParams, DispatchMouseEventType, MouseButton};
-        
+        use chromiumoxide::cdp::browser_protocol::input::{
+            DispatchMouseEventParams, DispatchMouseEventType, MouseButton,
+        };
+
         let press = DispatchMouseEventParams::builder()
             .r#type(DispatchMouseEventType::MousePressed)
             .x(x)
@@ -455,7 +523,7 @@ async fn send_click(state: State<'_, ScraperState>, x: f64, y: f64) -> Result<()
             .click_count(1)
             .build()
             .unwrap();
-            
+
         let release = DispatchMouseEventParams::builder()
             .r#type(DispatchMouseEventType::MouseReleased)
             .x(x)
@@ -464,7 +532,7 @@ async fn send_click(state: State<'_, ScraperState>, x: f64, y: f64) -> Result<()
             .click_count(1)
             .build()
             .unwrap();
-            
+
         page.execute(press).await.map_err(|e| e.to_string())?;
         page.execute(release).await.map_err(|e| e.to_string())?;
     }
@@ -496,14 +564,15 @@ async fn download_chromium(app: AppHandle) -> Result<String, String> {
     let browser_dir = dirs::data_local_dir()
         .unwrap_or_else(|| std::env::current_dir().unwrap())
         .join("lead_scraper_browser");
-        
-    std::fs::create_dir_all(&browser_dir).map_err(|e| format!("Failed to create directory: {}", e))?;
-    
+
+    std::fs::create_dir_all(&browser_dir)
+        .map_err(|e| format!("Failed to create directory: {}", e))?;
+
     let options = BrowserFetcherOptions::builder()
         .with_path(&browser_dir)
         .build()
         .map_err(|e| e.to_string())?;
-        
+
     let fetcher = BrowserFetcher::new(options);
     let is_done = Arc::new(AtomicBool::new(false));
     let is_done_clone = is_done.clone();
@@ -515,49 +584,61 @@ async fn download_chromium(app: AppHandle) -> Result<String, String> {
         let expected_archive_bytes = 145_000_000.0f64; // ~145 MB Chromium archive
         while !is_done_clone.load(Ordering::Relaxed) {
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-            
+
             let current_bytes = get_dir_size(&monitor_dir);
 
             if current_bytes > 0 {
                 let current_mb = (current_bytes as f64) / (1024.0 * 1024.0);
-                
+
                 let (status_msg, percent) = if (current_bytes as f64) <= expected_archive_bytes {
                     // Downloading phase (0 to 145 MB)
                     let downloaded_mb = current_mb;
                     let total_mb = 145.0f64;
                     let pct = ((current_bytes as f64) / expected_archive_bytes) * 90.0;
                     (
-                        format!("Downloading Search Engine... {:.1} MB / {:.1} MB ({:.0}%)", downloaded_mb, total_mb, pct),
-                        pct
+                        format!(
+                            "Downloading Search Engine... {:.1} MB / {:.1} MB ({:.0}%)",
+                            downloaded_mb, total_mb, pct
+                        ),
+                        pct,
                     )
                 } else {
                     // Extracting & Installing phase (> 145 MB)
                     let pct = 90.0 + ((current_mb - 145.0) / (300.0 - 145.0)) * 8.0;
                     let clamped_pct = pct.min(98.0);
                     (
-                        format!("Extracting & Installing Search Engine... ({:.0}%)", clamped_pct),
-                        clamped_pct
+                        format!(
+                            "Extracting & Installing Search Engine... ({:.0}%)",
+                            clamped_pct
+                        ),
+                        clamped_pct,
                     )
                 };
 
-                let _ = app_clone.emit("download_progress", serde_json::json!({
-                    "status": status_msg,
-                    "percent": percent
-                }));
+                let _ = app_clone.emit(
+                    "download_progress",
+                    serde_json::json!({
+                        "status": status_msg,
+                        "percent": percent
+                    }),
+                );
             }
         }
     });
 
-    let _ = app.emit("download_progress", serde_json::json!({
-        "status": "Starting download... 0.0 MB / 145.0 MB (0%)",
-        "percent": 0.0
-    }));
-    
+    let _ = app.emit(
+        "download_progress",
+        serde_json::json!({
+            "status": "Starting download... 0.0 MB / 145.0 MB (0%)",
+            "percent": 0.0
+        }),
+    );
+
     let browser_info = match fetcher.fetch().await {
         Ok(info) => {
             is_done.store(true, Ordering::Relaxed);
             info
-        },
+        }
         Err(e) => {
             is_done.store(true, Ordering::Relaxed);
             use std::error::Error;
@@ -571,27 +652,34 @@ async fn download_chromium(app: AppHandle) -> Result<String, String> {
             return Err(err_msg);
         }
     };
-    
+
     let mut config = AppConfig::load();
     config.browser_path = Some(browser_info.executable_path.to_string_lossy().to_string());
     config.setup_done = true;
-    config.save().map_err(|e| format!("Failed to save config: {}", e))?;
-    
-    let _ = app.emit("download_progress", serde_json::json!({
-        "status": "Extraction Complete! (100%)",
-        "percent": 100.0
-    }));
-    
+    config
+        .save()
+        .map_err(|e| format!("Failed to save config: {}", e))?;
+
+    let _ = app.emit(
+        "download_progress",
+        serde_json::json!({
+            "status": "Extraction Complete! (100%)",
+            "percent": 100.0
+        }),
+    );
+
     Ok(browser_info.executable_path.to_string_lossy().to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
-        .manage(ScraperState { 
+        .manage(ScraperState {
             tx: Mutex::new(None),
-            page: Mutex::new(None)
+            page: Mutex::new(None),
         })
         .manage(EmailFinderState {
             tx: Mutex::new(None),
