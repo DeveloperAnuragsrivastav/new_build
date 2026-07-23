@@ -4,13 +4,14 @@ import { useAppStore } from '@/store/useAppStore';
 import { Play, Pause, Square, ChevronDown, ChevronUp, Terminal, Monitor, AlertTriangle, ArrowDown } from 'lucide-react';
 
 export const ScraperView: React.FC = () => {
-  const { scrapeJob, setScrapeStatus, clearScraperLogs, setScreencastFrame, setCaptchaDetected, addToast } = useAppStore();
+  const { scrapeJob, setScrapeStatus, clearScraperLogs, setScreencastFrame, setCaptchaDetected, addToast, setCurrentQueries, setScrapePhase } = useAppStore();
 
   const [queriesInput, setQueriesInput] = useState<string>('SEO agency New York\nDigital marketing firm Miami');
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
   const [headless, setHeadless] = useState<boolean>(true);
   const [proxyRotation, setProxyRotation] = useState<boolean>(true);
   const [userScrolledUp, setUserScrolledUp] = useState<boolean>(false);
+  const [isAbortModalOpen, setIsAbortModalOpen] = useState(false);
 
   const logWindowRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -50,16 +51,16 @@ export const ScraperView: React.FC = () => {
 
     const img = new Image();
     img.onload = () => {
-      const { width, height } = scrapeJob.screencastDim;
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
+      // For Phase 2, screencastDim is not in state anymore, we'll just use the image's dimensions
+      if (canvas.width !== img.width || canvas.height !== img.height) {
+        canvas.width = img.width;
+        canvas.height = img.height;
       }
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, width, height);
+      ctx.drawImage(img, 0, 0, img.width, img.height);
     };
     img.src = 'data:image/jpeg;base64,' + scrapeJob.screencastFrame;
-  }, [scrapeJob.screencastFrame, scrapeJob.screencastDim]);
+  }, [scrapeJob.screencastFrame]);
 
   // Pass mouse clicks directly to Chromium
   const handleCanvasClick = async (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -100,6 +101,8 @@ export const ScraperView: React.FC = () => {
     clearScraperLogs();
     setScreencastFrame(null);
     setCaptchaDetected(false);
+    setCurrentQueries(queries);
+    setScrapePhase('scraping');
     setScrapeStatus('running');
 
     try {
@@ -133,14 +136,23 @@ export const ScraperView: React.FC = () => {
     }
   };
 
-  const handleStop = async () => {
+  const handleAbortClick = () => {
+    setIsAbortModalOpen(true);
+  };
+
+  const confirmAbort = async () => {
+    setIsAbortModalOpen(false);
     try {
-      await invoke('stop_scraper');
+      if (scrapeJob.phase === 'finding_emails') {
+        await invoke('stop_email_finder');
+      } else {
+        await invoke('stop_scraper');
+      }
       setScrapeStatus('stopped');
       setScreencastFrame(null);
       setCaptchaDetected(false);
     } catch (err) {
-      console.error('Stop error:', err);
+      console.error('Abort error:', err);
     }
   };
 
@@ -274,46 +286,83 @@ export const ScraperView: React.FC = () => {
         {/* Action Controls */}
         <div className="flex items-center justify-between border-t border-border pt-2">
           <div className="flex items-center gap-3 font-mono text-xs text-navy-dim">
-            <span>Progress: {scrapeJob.currentQuery}/{scrapeJob.totalQueries}</span>
-            <span>•</span>
-            <span className="font-bold text-live">Leads Found: {scrapeJob.leadsFound}</span>
+            {scrapeJob.phase === 'scraping' ? (
+              <>
+                <span>Search Progress: {scrapeJob.currentQuery}/{scrapeJob.totalQueries}</span>
+                <span>•</span>
+                <span className="font-bold text-live">Leads Found: {scrapeJob.leadsFound}</span>
+              </>
+            ) : (
+              <>
+                <span className="text-gold-deep font-bold">Phase 2: Deep Scan</span>
+                <span>•</span>
+                <span>Progress: {scrapeJob.currentQuery}/{scrapeJob.totalQueries}</span>
+                <span>•</span>
+                <span className="font-bold text-live">
+                  {scrapeJob.emailsFound} EMAIL{scrapeJob.emailsFound !== 1 ? 'S' : ''} & {scrapeJob.phonesFound} PHONE{scrapeJob.phonesFound !== 1 ? 'S' : ''} FOUND
+                </span>
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
-            {!isActive ? (
+            <button
+              onClick={handleStart}
+              disabled={isActive || !queriesInput.trim()}
+              className="flex items-center gap-2 rounded-lg bg-gold px-5 py-2 text-xs font-bold text-navy shadow-md transition-all hover:bg-gold-deep active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Play className="h-4 w-4 fill-navy" />
+              <span>Start Finding Leads</span>
+            </button>
+
+            {scrapeJob.leadsFound > 0 && scrapeJob.phase === 'scraping' && (
               <button
-                onClick={handleStart}
-                className="flex items-center gap-2 rounded-lg bg-gold px-5 py-2 text-xs font-bold text-navy shadow-md transition-all hover:bg-gold-deep active:scale-95"
-              >
-                <Play className="h-4 w-4 fill-navy" />
-                <span>Start Finding Leads</span>
-              </button>
-            ) : isPaused ? (
-              <button
-                onClick={handleResume}
-                className="flex items-center gap-2 rounded-lg bg-live px-4 py-2 text-xs font-bold text-white shadow-md hover:bg-live/90"
+                onClick={async () => {
+                  setScrapePhase('finding_emails');
+                  setScrapeStatus('running');
+                  try {
+                    await invoke('start_email_finder', { queries: scrapeJob.currentQueries });
+                  } catch (err) {
+                    console.error(err);
+                    setScrapeStatus('completed');
+                  }
+                }}
+                disabled={isActive}
+                className="flex items-center gap-2 rounded-lg bg-live px-5 py-2 text-xs font-bold text-white shadow-md transition-all hover:bg-live/90 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Play className="h-4 w-4 fill-white" />
-                <span>Resume Search</span>
-              </button>
-            ) : (
-              <button
-                onClick={handlePause}
-                className="flex items-center gap-2 rounded-lg bg-gold/20 text-gold-deep border border-gold/40 px-4 py-2 text-xs font-bold hover:bg-gold/30"
-              >
-                <Pause className="h-4 w-4 fill-gold-deep" />
-                <span>Pause Search</span>
+                <span>Run Deep Scan (Phase 2)</span>
               </button>
             )}
 
             {isActive && (
-              <button
-                onClick={handleStop}
-                className="flex items-center gap-2 rounded-lg bg-warn px-4 py-2 text-xs font-bold text-white shadow-md hover:bg-warn/90"
-              >
-                <Square className="h-4 w-4 fill-white" />
-                <span>Stop Search</span>
-              </button>
+              <>
+                {isPaused ? (
+                  <button
+                    onClick={handleResume}
+                    className="flex items-center gap-2 rounded-lg bg-live px-4 py-2 text-xs font-bold text-white shadow-md hover:bg-live/90 transition-all"
+                  >
+                    <Play className="h-4 w-4 fill-white" />
+                    <span>Resume</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={handlePause}
+                    className="flex items-center gap-2 rounded-lg bg-gold/20 text-gold-deep border border-gold/40 px-4 py-2 text-xs font-bold hover:bg-gold/30 transition-all"
+                  >
+                    <Pause className="h-4 w-4 fill-gold-deep" />
+                    <span>Pause</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={handleAbortClick}
+                  className="flex items-center gap-2 rounded-lg bg-warn px-4 py-2 text-xs font-bold text-white shadow-md hover:bg-warn/90 transition-all"
+                >
+                  <Square className="h-4 w-4 fill-white" />
+                  <span>Abort</span>
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -403,6 +452,37 @@ export const ScraperView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Abort Confirmation Modal */}
+      {isAbortModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/60 backdrop-blur-sm transition-opacity">
+          <div className="w-[400px] overflow-hidden rounded-xl bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="bg-warn/10 p-6 flex flex-col items-center text-center border-b border-warn/20">
+              <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center shadow-sm mb-4 text-warn">
+                <AlertTriangle className="h-6 w-6" />
+              </div>
+              <h3 className="text-lg font-bold text-navy mb-2">Abort Current Process?</h3>
+              <p className="text-sm text-navy-dim leading-relaxed">
+                Are you sure you want to abort the current {scrapeJob.phase === 'scraping' ? 'Scraping' : 'Deep Scan'} process? This will immediately halt all background workers and network requests. Data already saved will be kept.
+              </p>
+            </div>
+            <div className="flex gap-3 p-5 bg-cream/30">
+              <button
+                onClick={() => setIsAbortModalOpen(false)}
+                className="flex-1 rounded-lg border border-border bg-white py-2.5 text-sm font-semibold text-navy hover:bg-cream-2 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmAbort}
+                className="flex-1 rounded-lg bg-warn py-2.5 text-sm font-bold text-white shadow-md hover:bg-warn/90 transition-colors"
+              >
+                Yes, Abort
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

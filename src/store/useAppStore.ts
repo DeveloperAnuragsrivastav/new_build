@@ -9,6 +9,7 @@ export interface LeadItem {
   company_name?: string;
   contact?: string;
   industry?: string;
+  country?: string;
   source_query?: string;
   submitted_by_user?: string;
   date_collected: string;
@@ -65,19 +66,22 @@ interface AppState {
   // Scraper Engine State (Global for Zeigarnik effect sidebar indicator)
   scrapeJob: {
     status: 'idle' | 'running' | 'paused' | 'stopped' | 'completed';
+    phase: 'scraping' | 'finding_emails';
     currentQuery: number;
     totalQueries: number;
     leadsFound: number;
-    queries: string[];
-    headless: boolean;
-    proxyRotation: boolean;
+    emailsFound: number;
+    phonesFound: number;
+    currentQueries: string[];
     logs: LogEntry[];
     screencastFrame: string | null;
-    screencastDim: { width: number; height: number };
     isCaptchaDetected: boolean;
   };
   setScrapeStatus: (status: 'idle' | 'running' | 'paused' | 'stopped' | 'completed') => void;
-  updateScrapeProgress: (current: number, total: number, leads: number) => void;
+  setScrapePhase: (phase: 'scraping' | 'finding_emails') => void;
+  setCurrentQueries: (queries: string[]) => void;
+  updateScrapeProgress: (current: number, total: number, found: number) => void;
+  updateEmailFinderProgress: (current: number, total: number, emails: number, phones: number) => void;
   addScraperLog: (message: string, level?: LogEntry['level']) => void;
   clearScraperLogs: () => void;
   setScreencastFrame: (frameBase64: string | null, width?: number, height?: number) => void;
@@ -140,28 +144,46 @@ export const useAppStore = create<AppState>((set) => ({
   // Scraper Engine
   scrapeJob: {
     status: 'idle',
+    phase: 'scraping',
     currentQuery: 0,
     totalQueries: 0,
     leadsFound: 0,
-    queries: [],
-    headless: false,
-    proxyRotation: false,
+    emailsFound: 0,
+    phonesFound: 0,
+    currentQueries: [],
     logs: [],
     screencastFrame: null,
-    screencastDim: { width: 1024, height: 768 },
     isCaptchaDetected: false,
   },
   setScrapeStatus: (status) =>
     set((state) => ({
       scrapeJob: { ...state.scrapeJob, status },
     })),
-  updateScrapeProgress: (current, total, leads) =>
+  setScrapePhase: (phase) =>
+    set((state) => ({
+      scrapeJob: { ...state.scrapeJob, phase },
+    })),
+  setCurrentQueries: (queries) =>
+    set((state) => ({
+      scrapeJob: { ...state.scrapeJob, currentQueries: queries },
+    })),
+  updateScrapeProgress: (currentQuery, totalQueries, leadsFound) =>
     set((state) => ({
       scrapeJob: {
         ...state.scrapeJob,
-        currentQuery: current,
-        totalQueries: total,
-        leadsFound: leads,
+        currentQuery,
+        totalQueries,
+        leadsFound,
+      },
+    })),
+  updateEmailFinderProgress: (currentQuery, totalQueries, emailsFound, phonesFound) =>
+    set((state) => ({
+      scrapeJob: {
+        ...state.scrapeJob,
+        currentQuery,
+        totalQueries,
+        emailsFound,
+        phonesFound,
       },
     })),
   addScraperLog: (message, level = 'info') =>

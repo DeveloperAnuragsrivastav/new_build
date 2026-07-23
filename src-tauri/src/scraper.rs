@@ -89,7 +89,47 @@ fn phone_pattern() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"(\+?\d{1,3}[\s-]?)?(\(?\d{2,5}\)?[\s-]?)\d{3,4}[\s-]?\d{3,4}").unwrap())
 }
 
-fn guess_industry(text: &str) -> String {
+fn guess_industry(query: &str, text: &str) -> String {
+    // 1. Dynamically extract industry from the search query
+    let mut cleaned_terms = Vec::new();
+    
+    for token in query.split_whitespace() {
+        // Skip search operators and emails
+        if token.contains(':') || token.starts_with('-') || token.contains('@') {
+            continue;
+        }
+        
+        let clean_token = token.replace("\"", "").replace("'", "");
+        let lower = clean_token.to_lowercase();
+        
+        // Stop at common location prepositions
+        if lower == "in" || lower == "near" || lower == "at" || lower == "for" || lower == "around" {
+            break;
+        }
+        
+        if !clean_token.is_empty() {
+            let mut c = clean_token.chars();
+            if let Some(first) = c.next() {
+                let title_cased = first.to_uppercase().collect::<String>() + &c.as_str().to_lowercase();
+                
+                // Preserve common acronyms
+                if title_cased.to_lowercase() == "seo" {
+                    cleaned_terms.push("SEO".to_string());
+                } else if title_cased.to_lowercase() == "it" {
+                    cleaned_terms.push("IT".to_string());
+                } else {
+                    cleaned_terms.push(title_cased);
+                }
+            }
+        }
+    }
+    
+    let dynamic_industry = cleaned_terms.join(" ");
+    if !dynamic_industry.is_empty() {
+        return dynamic_industry;
+    }
+
+    // 2. Fallback to analyzing the Google snippet text
     let text_lower = text.to_lowercase();
     let keywords = [
         ("seo", "Digital Marketing / SEO"),
@@ -127,6 +167,88 @@ fn clean_url(raw_url: &str) -> String {
         url = decoded.to_string();
     }
     url
+}
+
+pub fn guess_country(phone: &str, url: &str, email: &str, query: &str) -> String {
+    // 1. Check Phone Prefix
+    let p = phone.replace(" ", "").replace("-", "").replace("(", "").replace(")", "");
+    if p.starts_with("+44") || p.starts_with("44") && p.len() == 12 { return "United Kingdom".to_string(); }
+    if p.starts_with("+1") { return "United States/Canada".to_string(); }
+    if p.starts_with("+61") { return "Australia".to_string(); }
+    if p.starts_with("+91") { return "India".to_string(); }
+    if p.starts_with("+64") { return "New Zealand".to_string(); }
+    if p.starts_with("+27") { return "South Africa".to_string(); }
+    if p.starts_with("+353") { return "Ireland".to_string(); }
+    if p.starts_with("+49") { return "Germany".to_string(); }
+    if p.starts_with("+33") { return "France".to_string(); }
+
+    // 2. Check URL / Email TLD
+    let tlds = [
+        (".uk", "United Kingdom"),
+        (".au", "Australia"),
+        (".in", "India"),
+        (".nz", "New Zealand"),
+        (".ca", "Canada"),
+        (".za", "South Africa"),
+        (".ie", "Ireland"),
+        (".de", "Germany"),
+        (".fr", "France"),
+    ];
+
+    for (tld, country) in &tlds {
+        if url.ends_with(tld) || url.contains(&format!("{}/", tld)) || email.ends_with(tld) {
+            return country.to_string();
+        }
+    }
+
+    // 3. Check Source Query
+    let q = query.to_lowercase();
+    let locations = [
+        ("uk", "United Kingdom"),
+        ("united kingdom", "United Kingdom"),
+        ("london", "United Kingdom"),
+        ("manchester", "United Kingdom"),
+        ("birmingham", "United Kingdom"),
+        
+        ("us", "United States"),
+        ("united states", "United States"),
+        ("usa", "United States"),
+        ("new york", "United States"),
+        ("los angeles", "United States"),
+        ("chicago", "United States"),
+        ("houston", "United States"),
+        ("miami", "United States"),
+        
+        ("australia", "Australia"),
+        ("sydney", "Australia"),
+        ("melbourne", "Australia"),
+        ("brisbane", "Australia"),
+        
+        ("india", "India"),
+        ("delhi", "India"),
+        ("mumbai", "India"),
+        ("bangalore", "India"),
+        
+        ("canada", "Canada"),
+        ("toronto", "Canada"),
+        ("vancouver", "Canada"),
+        
+        ("new zealand", "New Zealand"),
+        ("auckland", "New Zealand"),
+        
+        ("south africa", "South Africa"),
+        ("cape town", "South Africa"),
+        ("johannesburg", "South Africa"),
+    ];
+
+    for (loc, country) in &locations {
+        // basic word boundary check
+        if q.contains(&format!(" {} ", loc)) || q.starts_with(&format!("{} ", loc)) || q.ends_with(&format!(" {}", loc)) || q == *loc {
+            return country.to_string();
+        }
+    }
+
+    "".to_string()
 }
 
 pub async fn run_scraper(
@@ -456,7 +578,8 @@ pub async fn run_scraper(
                         let website = clean_url(raw_url);
                         let email = email_pattern().find(snippet).map_or("", |m| m.as_str());
                         let contact = phone_pattern().find(snippet).map_or("", |m| m.as_str());
-                        let industry = guess_industry(&format!("{} {} {}", title, title, snippet));
+                        let industry = guess_industry(query, &format!("{} {} {}", title, title, snippet));
+                        let country = guess_country(contact, &website, email, query);
 
                         page_leads.push(serde_json::json!({
                             "name": "",
@@ -466,6 +589,7 @@ pub async fn run_scraper(
                             "website": website,
                             "company_name": title,
                             "industry": industry,
+                            "country": country,
                             "source_query": query,
                         }));
                     }

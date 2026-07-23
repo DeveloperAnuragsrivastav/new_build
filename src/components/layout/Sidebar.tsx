@@ -1,16 +1,31 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Database, Zap, LogOut, Activity, Home, Settings } from 'lucide-react';
+import { Database, Zap, LogOut, Activity, Home, HelpCircle, X } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 
 export const Sidebar: React.FC = () => {
   const { activeView, setActiveView, scrapeJob, userId, displayName, logout, isSidebarCollapsed } = useAppStore();
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
 
   const navItems = [
     { id: 'home', label: 'Dashboard', icon: Home },
     { id: 'warehouse', label: 'Saved Leads', icon: Database },
     { id: 'scraper', label: 'Lead Finder', icon: Zap },
   ] as const;
+
+  const openHelp = () => {
+    setIsHelpOpen(true);
+  };
+
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.data === 'closeHelpModal') {
+        setIsHelpOpen(false);
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, []);
 
   const isScraperActive = scrapeJob.status === 'running' || scrapeJob.status === 'paused';
 
@@ -69,6 +84,18 @@ export const Sidebar: React.FC = () => {
               </button>
             );
           })}
+
+          {/* Help Button */}
+          <button
+            onClick={openHelp}
+            title={isSidebarCollapsed ? 'Help & Guide' : undefined}
+            className={`group relative flex w-full items-center ${
+              isSidebarCollapsed ? 'justify-center px-0 py-3' : 'gap-3 px-3 py-2.5'
+            } rounded-md text-sm font-medium transition-colors text-navy-dim hover:bg-cream-2/50 hover:text-navy mt-4`}
+          >
+            <HelpCircle className="h-4 w-4 shrink-0 transition-colors text-navy-dim group-hover:text-navy" />
+            {!isSidebarCollapsed && <span className="truncate">Help & Guide</span>}
+          </button>
         </nav>
       </div>
 
@@ -131,6 +158,33 @@ export const Sidebar: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Help Modal Overlay */}
+      {isHelpOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/80 p-4 backdrop-blur-sm transition-opacity">
+          <div className="relative h-[90vh] w-[95vw] max-w-6xl overflow-hidden rounded-2xl bg-cream shadow-2xl animate-in fade-in zoom-in-95 duration-200 flex flex-col">
+            <div className="flex items-center justify-between bg-navy px-4 py-3 text-white shrink-0">
+              <div className="flex items-center gap-2 font-bold">
+                <HelpCircle className="h-5 w-5 text-gold" />
+                <span>Crawlr Guide</span>
+              </div>
+              <button
+                onClick={() => setIsHelpOpen(false)}
+                className="rounded-full bg-white/10 p-1.5 text-white/80 hover:bg-white/20 hover:text-white transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-hidden bg-white">
+              <iframe
+                src="/help.html"
+                className="h-full w-full border-none"
+                title="Help Guide"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </motion.aside>
   );
 };

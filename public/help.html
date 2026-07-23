@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Crawlr — Getting Started</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap');
+
+        :root {
+            --navy: #14162B;
+            --navy-2: #1D2140;
+            --cream: #FBF3E1;
+            --cream-2: #F3E7CC;
+            --amber: #F5A623;
+            --amber-dark: #C97F0E;
+            --ink: #2A2A38;
+            --muted: #8B8A9A;
+            --green: #2E9E5B;
+            --line: rgba(20, 22, 43, 0.08);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at 20% -10%, #23264A 0%, var(--navy) 55%);
+            color: var(--ink);
+            overflow: hidden;
+        }
+
+        .stage {
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 28px;
+        }
+
+        .card {
+            width: 100%;
+            max-width: 960px;
+            background: var(--cream);
+            border-radius: 20px;
+            box-shadow: 0 40px 80px -20px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04);
+            overflow: hidden;
+            display: grid;
+            grid-template-columns: 1.15fr 1fr;
+            min-height: 560px;
+            position: relative;
+        }
+
+        .visual {
+            background: linear-gradient(160deg, #EFE2C4 0%, #E6D6AF 100%);
+            padding: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            border-right: 1px solid var(--line);
+        }
+
+        .visual::before {
+            content: "";
+            position: absolute;
+            inset: 14px;
+            border-radius: 12px;
+            box-shadow: inset 0 0 0 1px rgba(20, 22, 43, 0.06);
+            pointer-events: none;
+        }
+
+        .shot-wrap {
+            width: 100%;
+            min-height: 220px;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 18px 40px -12px rgba(20, 22, 43, 0.35);
+            border: 1px solid rgba(20, 22, 43, 0.12);
+            background: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .shot-wrap img {
+            display: block;
+            width: 100%;
+            height: auto;
+            opacity: 0;
+            transform: translateY(6px) scale(0.995);
+            transition: opacity 0.35s ease, transform 0.45s cubic-bezier(.2, .8, .2, 1);
+        }
+
+        .shot-wrap img.show {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+
+        .shot-wrap .placeholder-fallback {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 40px 20px;
+            color: #B9AE8C;
+            font-size: 13px;
+            text-align: center;
+        }
+
+        .shot-wrap.broken .placeholder-fallback {
+            display: flex;
+        }
+
+        .shot-wrap.broken img {
+            display: none;
+        }
+
+        .panel {
+            padding: 44px 42px 28px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .brand-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 30px;
+        }
+
+        .brand-mark {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            background: var(--navy);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .brand-mark svg {
+            width: 15px;
+            height: 15px;
+        }
+
+        .brand-name {
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 700;
+            font-size: 15px;
+            letter-spacing: 0.2px;
+            color: var(--navy);
+        }
+
+        .brand-name span {
+            color: var(--amber-dark);
+            font-weight: 600;
+        }
+
+        .eyebrow {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 1.4px;
+            text-transform: uppercase;
+            color: var(--amber-dark);
+            margin-bottom: 10px;
+            opacity: 0;
+            transform: translateY(4px);
+            transition: opacity .3s ease, transform .3s ease;
+        }
+
+        h1 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 30px;
+            line-height: 1.15;
+            margin: 0 0 14px;
+            color: var(--navy);
+            opacity: 0;
+            transform: translateY(6px);
+            transition: opacity .35s ease .03s, transform .35s ease .03s;
+        }
+
+        .body-text {
+            font-size: 15px;
+            line-height: 1.6;
+            color: #4C4A5E;
+            margin: 0 0 18px;
+            opacity: 0;
+            transform: translateY(6px);
+            transition: opacity .35s ease .06s, transform .35s ease .06s;
+        }
+
+        .how-list {
+            list-style: none;
+            margin: 0 0 18px;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            opacity: 0;
+            transform: translateY(6px);
+            transition: opacity .35s ease .09s, transform .35s ease .09s;
+        }
+
+        .how-list li {
+            font-size: 14px;
+            color: var(--ink);
+            padding: 9px 12px;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 9px;
+            display: flex;
+            gap: 9px;
+            align-items: flex-start;
+        }
+
+        .how-list li .num {
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 700;
+            font-size: 11px;
+            color: #fff;
+            background: var(--navy);
+            width: 17px;
+            height: 17px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+
+        .tip {
+            font-size: 13px;
+            line-height: 1.55;
+            color: #6B5000;
+            background: #FDECC2;
+            border-left: 3px solid var(--amber);
+            padding: 10px 13px;
+            border-radius: 0 8px 8px 0;
+            margin: 0 0 auto;
+            opacity: 0;
+            transform: translateY(6px);
+            transition: opacity .35s ease .12s, transform .35s ease .12s;
+        }
+
+        .tip b {
+            color: var(--amber-dark);
+        }
+
+        .fade-in .eyebrow,
+        .fade-in h1,
+        .fade-in .body-text,
+        .fade-in .how-list,
+        .fade-in .tip {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .footer {
+            margin-top: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .dots {
+            display: flex;
+            gap: 7px;
+        }
+
+        .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #DCD0AF;
+            cursor: pointer;
+            transition: all .25s ease;
+            border: none;
+            padding: 0;
+        }
+
+        .dot.active {
+            width: 22px;
+            border-radius: 5px;
+            background: var(--navy);
+        }
+
+        .nav-btns {
+            display: flex;
+            gap: 8px;
+        }
+
+        button.nav {
+            font-family: 'Inter', sans-serif;
+            font-weight: 600;
+            font-size: 13.5px;
+            border-radius: 9px;
+            padding: 10px 16px;
+            cursor: pointer;
+            border: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: transform .15s ease, background .15s ease, opacity .15s ease;
+        }
+
+        button.nav:active {
+            transform: scale(0.96);
+        }
+
+        .btn-back {
+            background: transparent;
+            color: var(--navy);
+            border: 1px solid rgba(20, 22, 43, 0.18);
+        }
+
+        .btn-back:hover {
+            background: rgba(20, 22, 43, 0.05);
+        }
+
+        .btn-back:disabled {
+            opacity: 0.35;
+            cursor: default;
+        }
+
+        .btn-next {
+            background: var(--amber);
+            color: #2A1900;
+            box-shadow: 0 8px 18px -6px rgba(245, 166, 35, 0.6);
+        }
+
+        .btn-next:hover {
+            background: var(--amber-dark);
+        }
+
+        .btn-next.done {
+            background: var(--navy);
+            color: #fff;
+            box-shadow: 0 8px 18px -6px rgba(20, 22, 43, 0.5);
+        }
+
+        .skip {
+            position: absolute;
+            top: 20px;
+            right: 24px;
+            font-size: 12px;
+            color: var(--muted);
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .skip:hover {
+            color: var(--ink);
+        }
+
+        .progress-track {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 3px;
+            background: var(--cream-2);
+            width: 100%;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--amber);
+            transition: width .4s cubic-bezier(.4, 0, .2, 1);
+        }
+
+        @media (max-width: 720px) {
+            .card {
+                grid-template-columns: 1fr;
+                min-height: unset;
+            }
+
+            .visual {
+                border-right: none;
+                border-bottom: 1px solid var(--line);
+                padding: 20px;
+            }
+
+            .panel {
+                padding: 28px 24px 22px;
+            }
+
+            h1 {
+                font-size: 24px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="stage">
+        <div class="card" id="card">
+            <div class="progress-track">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div class="visual">
+                <div class="shot-wrap" id="shotWrap">
+                    <img id="shotImg" src="" alt="Crawlr screenshot">
+                    <div class="placeholder-fallback">
+                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="1.5">
+                            <rect x="3" y="3" width="18" height="18" rx="2" />
+                            <circle cx="8.5" cy="8.5" r="1.5" />
+                            <path d="M21 15l-5-5L5 21" />
+                        </svg>
+                        <span>Image not found — check the path in IMAGE_BASE / step.image</span>
+                    </div>
+                </div>
+            </div>
+            <div class="panel" id="panel">
+                <button class="skip" id="skipBtn">Skip tour</button>
+                <div class="brand-row">
+                    <div class="brand-mark">
+                        <svg viewBox="0 0 24 24" fill="none">
+                            <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" fill="#F5A623" />
+                        </svg>
+                    </div>
+                    <div class="brand-name">Crawlr <span>Lead Finder Pro</span></div>
+                </div>
+
+                <div class="eyebrow" id="eyebrow"></div>
+                <h1 id="title"></h1>
+                <p class="body-text" id="bodyText"></p>
+                <ul class="how-list" id="howList"></ul>
+                <div class="tip" id="tipText"></div>
+
+                <div class="footer">
+                    <div class="dots" id="dots"></div>
+                    <div class="nav-btns">
+                        <button class="nav btn-back" id="backBtn">← Back</button>
+                        <button class="nav btn-next" id="nextBtn">Next →</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Each step's "image" is a PATH (relative to this file, or absolute/URL) —
+        // not embedded data. Point IMAGE_BASE at your own images folder, or set an
+        // absolute/full URL directly on each step's "image" field below.
+        const IMAGE_BASE = ""; // change this to wherever your screenshots live
+        const STEPS = [{ "key": "dashboard", "eyebrow": "Step 1 of 4", "title": "Start at the Dashboard", "body": "This is home base. It shows a quick summary of your leads and gives you two ways into the Lead Finder.", "tip": "Look for the highlighted button \u2014 it's always the next thing to click.", "how": ["Click <b>Find Leads Now</b>, top right \u2014 or \u2014", "Click <b>Lead Finder</b> in the left sidebar"], "image": "images/dashboard.png" }, { "key": "leadfinder", "eyebrow": "Step 2 of 4", "title": "Find leads", "body": "Type a search query, then start the scraper. Watch it work in real time in the activity log and browser preview.", "tip": "Try a Search Preset first (SEO Agencies, Dental Clinics, Real Estate) if you're not sure how to phrase a query.", "how": ["Enter your search query, one line per search", "Click <b>Start Finding Leads</b>"], "image": "images/lead-finder.png" }, { "key": "deepscan", "eyebrow": "Step 3 of 4", "title": "Fill in missing details", "body": "Some leads come back without an email or phone number. Deep Scan revisits them and tries to fill in what's missing.", "tip": "Run this after your first search finishes \u2014 it improves the leads you already collected, it doesn't replace the search.", "how": ["Wait for your first search to complete", "Click <b>Run Deep Scan (Phase 2)</b>"], "image": "images/deep-scan.png" }, { "key": "savedleads", "eyebrow": "Step 4 of 4", "title": "Export your leads", "body": "Every lead you've collected lives in Saved Leads. Filter, review status, and export the full list whenever you're ready.", "tip": "Lots of PENDING rows with no email? Go back and run Deep Scan before you export.", "how": ["Click <b>Saved Leads</b> in the sidebar", "Click <b>Export Custom Excel</b>, top right"], "image": "images/saved-leads.png" }];
+
+        let current = 0;
+
+        const els = {
+            panel: document.getElementById('panel'),
+            eyebrow: document.getElementById('eyebrow'),
+            title: document.getElementById('title'),
+            bodyText: document.getElementById('bodyText'),
+            howList: document.getElementById('howList'),
+            tipText: document.getElementById('tipText'),
+            shotWrap: document.getElementById('shotWrap'),
+            shotImg: document.getElementById('shotImg'),
+            dots: document.getElementById('dots'),
+            backBtn: document.getElementById('backBtn'),
+            nextBtn: document.getElementById('nextBtn'),
+            skipBtn: document.getElementById('skipBtn'),
+            progressFill: document.getElementById('progressFill'),
+        };
+
+        function renderDots() {
+            els.dots.innerHTML = '';
+            STEPS.forEach((s, i) => {
+                const d = document.createElement('button');
+                d.className = 'dot' + (i === current ? ' active' : '');
+                d.setAttribute('aria-label', 'Go to step ' + (i + 1));
+                d.addEventListener('click', () => goTo(i));
+                els.dots.appendChild(d);
+            });
+        }
+
+        function renderStep() {
+            const step = STEPS[current];
+
+            els.panel.classList.remove('fade-in');
+            void els.panel.offsetWidth;
+
+            els.eyebrow.textContent = step.eyebrow;
+            els.title.textContent = step.title;
+            els.bodyText.textContent = step.body;
+            els.tipText.innerHTML = '<b>Tip:</b> ' + step.tip;
+
+            els.howList.innerHTML = '';
+            step.how.forEach((h, i) => {
+                const li = document.createElement('li');
+                li.innerHTML = '<span class="num">' + (i + 1) + '</span><span>' + h + '</span>';
+                els.howList.appendChild(li);
+            });
+
+            els.shotWrap.classList.remove('broken');
+            els.shotImg.classList.remove('show');
+            const src = /^(https?:)?\/\//.test(step.image) ? step.image : (IMAGE_BASE + step.image);
+            els.shotImg.onload = () => { els.shotImg.classList.add('show'); };
+            els.shotImg.onerror = () => { els.shotWrap.classList.add('broken'); };
+            els.shotImg.src = src;
+
+            requestAnimationFrame(() => els.panel.classList.add('fade-in'));
+
+            els.backBtn.disabled = current === 0;
+            const isLast = current === STEPS.length - 1;
+            els.nextBtn.textContent = isLast ? 'Finish ✓' : 'Next →';
+            els.nextBtn.classList.toggle('done', isLast);
+
+            els.progressFill.style.width = (((current + 1) / STEPS.length) * 100) + '%';
+
+            renderDots();
+        }
+
+        function goTo(i) {
+            if (i < 0 || i > STEPS.length - 1) return;
+            current = i;
+            renderStep();
+        }
+
+        els.nextBtn.addEventListener('click', () => {
+            if (current === STEPS.length - 1) {
+                window.parent.postMessage('closeHelpModal', '*');
+                return;
+            }
+            goTo(current + 1);
+        });
+        els.backBtn.addEventListener('click', () => goTo(current - 1));
+        els.skipBtn.addEventListener('click', () => {
+            window.parent.postMessage('closeHelpModal', '*');
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight') els.nextBtn.click();
+            if (e.key === 'ArrowLeft') els.backBtn.click();
+        });
+
+        renderStep();
+    </script>
+</body>
+
+</html>

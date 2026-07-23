@@ -106,6 +106,16 @@ export const LeadsTabulatorTable: React.FC<Props> = ({
         },
       },
       {
+        title: 'Country',
+        field: 'country',
+        width: 120,
+        headerFilter: 'input',
+        formatter: (cell) => {
+          const val = cell.getValue();
+          return val ? `<span class="truncate text-xs text-navy-dim">${val}</span>` : `<span class="text-navy-faint">-</span>`;
+        },
+      },
+      {
         title: 'Email',
         field: 'email',
         minWidth: 200,

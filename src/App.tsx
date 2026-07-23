@@ -26,6 +26,7 @@ export const App: React.FC = () => {
     setScreencastFrame,
     setCaptchaDetected,
     setScrapeStatus,
+    setScrapePhase,
   } = useAppStore();
 
   useEffect(() => {
@@ -85,13 +86,40 @@ export const App: React.FC = () => {
         );
       });
 
-      const uFinished = await listen('scraper_finished', () => {
-        setScrapeStatus('completed');
+      const uFinished = await listen('scraper_finished', async () => {
         setScreencastFrame(null);
         setCaptchaDetected(false);
+        
+        // Transition to Phase 2: Email Finder
+        setScrapePhase('finding_emails');
+        const { currentQueries } = useAppStore.getState().scrapeJob;
+        
+        try {
+          await invoke('start_email_finder', { queries: currentQueries });
+        } catch (err) {
+          console.error('Failed to start email finder:', err);
+          setScrapeStatus('completed');
+        }
       });
 
-      unlistens = [uLog, uProgress, uCaptcha, uFrame, uFinished];
+      const uEmailLog = await listen('email_finder_log', (event: any) => {
+        addScraperLog(`[Deep Scan] ${event.payload.message}`, event.payload.level);
+      });
+
+      const uEmailProgress = await listen('email_finder_progress', (event: any) => {
+        useAppStore.getState().updateEmailFinderProgress(
+          event.payload.current,
+          event.payload.total,
+          event.payload.emails_found,
+          event.payload.phones_found
+        );
+      });
+
+      const uEmailFinished = await listen('email_finder_completed', () => {
+        setScrapeStatus('completed');
+      });
+
+      unlistens = [uLog, uProgress, uCaptcha, uFrame, uFinished, uEmailLog, uEmailProgress, uEmailFinished];
     }
 
     setupListeners();

@@ -2,9 +2,11 @@
 
 mod config;
 mod scraper;
+mod email_finder;
 
 use config::AppConfig;
 use scraper::{run_scraper, ScraperCommand, ScraperState};
+use email_finder::{run_email_finder, EmailFinderCommand, EmailFinderState};
 use tokio::sync::{mpsc, Mutex};
 use tauri::{AppHandle, State, Emitter};
 use reqwest::Client;
@@ -30,7 +32,7 @@ async fn get_cached_session() -> Result<serde_json::Value, String> {
     let config = AppConfig::load();
     if let Some(user_id) = config.user_id.clone() {
         // Try to re-authenticate with the API to get a fresh session token
-        let api_url = config.api_base_url.clone().unwrap_or_else(|| "https://backend-central-api.onrender.com".to_string());
+        let api_url = config.api_base_url.clone().unwrap_or_else(|| "http://localhost:3001".to_string());
         let client = Client::new();
         
         let res = client.post(format!("{}/auth/verify", api_url))
@@ -76,7 +78,7 @@ fn is_setup_done() -> bool {
 #[tauri::command]
 async fn login(user_id: String) -> Result<Value, String> {
     let config = AppConfig::load();
-    let api_url = config.api_base_url.unwrap_or_else(|| "https://backend-central-api.onrender.com".to_string());
+    let api_url = config.api_base_url.unwrap_or_else(|| "http://localhost:3001".to_string());
     
     let client = Client::new();
     let res = client.post(format!("{}/auth/verify", api_url))
@@ -120,7 +122,7 @@ fn logout() -> Result<(), String> {
 /// Helper to get the API client and base URL
 fn get_api_client() -> (Client, String) {
     let config = AppConfig::load();
-    let api_url = config.api_base_url.unwrap_or_else(|| "https://backend-central-api.onrender.com".to_string());
+    let api_url = config.api_base_url.unwrap_or_else(|| "http://localhost:3001".to_string());
     (Client::new(), api_url)
 }
 
@@ -407,6 +409,39 @@ async fn stop_scraper(state: State<'_, ScraperState>) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn start_email_finder(
+    app: AppHandle,
+    state: State<'_, EmailFinderState>,
+    queries: Vec<String>,
+) -> Result<(), String> {
+    let (tx, rx) = mpsc::channel(32);
+    
+    // Store the sender in global state so we can stop it
+    {
+        let mut tx_lock = state.tx.lock().await;
+        *tx_lock = Some(tx);
+    }
+    
+    // Spawn the email finder task in the background
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = run_email_finder(app, rx, queries).await {
+            eprintln!("Email Finder error: {}", e);
+        }
+    });
+
+    Ok(())
+}
+
+#[tauri::command]
+async fn stop_email_finder(state: State<'_, EmailFinderState>) -> Result<(), String> {
+    let mut tx_lock = state.tx.lock().await;
+    if let Some(tx) = tx_lock.take() {
+        let _ = tx.send(EmailFinderCommand::Stop).await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 async fn send_click(state: State<'_, ScraperState>, x: f64, y: f64) -> Result<(), String> {
     let p_lock = state.page.lock().await;
     if let Some(page) = &*p_lock {
@@ -558,6 +593,9 @@ pub fn run() {
             tx: Mutex::new(None),
             page: Mutex::new(None)
         })
+        .manage(EmailFinderState {
+            tx: Mutex::new(None),
+        })
         .invoke_handler(tauri::generate_handler![
             get_app_info,
             get_cached_session,
@@ -572,6 +610,8 @@ pub fn run() {
             pause_scraper,
             resume_scraper,
             stop_scraper,
+            start_email_finder,
+            stop_email_finder,
             send_click,
             download_chromium
         ])

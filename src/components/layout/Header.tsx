@@ -40,7 +40,7 @@ export const Header: React.FC = () => {
         <button
           onClick={async () => {
             try {
-              const res = await fetch('https://backend-central-api.onrender.com/health');
+              const res = await fetch('http://localhost:3001/health');
               const data = await res.json();
               addToast({
                 type: 'success',
