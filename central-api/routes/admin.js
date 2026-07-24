@@ -681,7 +681,7 @@ router.get('/', (req, res) => {
         renderFilteredUsers();
       } catch (err) {
         console.error(err);
-        document.getElementById('user-table-body').innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--accent-red); padding: 2rem;">Error loading users: ${err.message}</td></tr>`;
+        document.getElementById('user-table-body').innerHTML = \`<tr><td colspan="5" style="text-align: center; color: var(--accent-red); padding: 2rem;">Error loading users: \${err.message}</td></tr>\`;
       }
     }
 
@@ -717,26 +717,26 @@ router.get('/', (req, res) => {
             statusHtml = '<span style="color: var(--text-muted);">⚫ Offline</span>';
           }
 
-          let timeAgo = diffMins === 0 ? 'Just now' : (diffMins < 60 ? `${diffMins}m ago` : `${Math.floor(diffMins/60)}h ${diffMins%60}m ago`);
+          let timeAgo = diffMins === 0 ? 'Just now' : (diffMins < 60 ? \`\${diffMins}m ago\` : \`\${Math.floor(diffMins/60)}h \${diffMins%60}m ago\`);
 
-          return `
+          return \`
             <tr>
               <td>
-                <div style="font-weight: 600;">${a.display_name || a.user_id}</div>
-                <div style="font-size: 0.75rem; color: var(--text-muted);">${a.user_id}</div>
+                <div style="font-weight: 600;">\${a.display_name || a.user_id}</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">\${a.user_id}</div>
               </td>
               <td>
-                <div>${a.device_name || 'Unknown'}</div>
-                <div style="font-size: 0.75rem; color: var(--text-muted);">${a.os_name || 'Unknown'} (${a.os_version || '-'})</div>
+                <div>\${a.device_name || 'Unknown'}</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">\${a.os_name || 'Unknown'} (\${a.os_version || '-'})</div>
               </td>
-              <td><span class="code-tag">${a.ip_address || '-'}</span></td>
-              <td>${a.app_version ? `v${a.app_version}` : '-'}</td>
+              <td><span class="code-tag">\${a.ip_address || '-'}</span></td>
+              <td>\${a.app_version ? \\\`v\${a.app_version}\\\` : '-'}</td>
               <td>
-                <div>${statusHtml}</div>
-                <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.2rem;">${timeAgo}</div>
+                <div>\${statusHtml}</div>
+                <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.2rem;">\${timeAgo}</div>
               </td>
             </tr>
-          `;
+          \`;
         }).join('');
 
         document.getElementById('stat-online-users').innerText = onlineCount;
