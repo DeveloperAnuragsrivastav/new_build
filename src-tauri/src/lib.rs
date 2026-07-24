@@ -674,6 +674,42 @@ async fn download_chromium(app: AppHandle) -> Result<String, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            let handle = app.handle().clone();
+            tokio::spawn(async move {
+                loop {
+                    let config = AppConfig::load();
+                    if let Some(user_id) = config.user_id {
+                        let api_url = config
+                            .api_base_url
+                            .unwrap_or_else(|| "http://localhost:3001".to_string());
+                        let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(5)).build().unwrap();
+                        
+                        let device_name = std::env::var("COMPUTERNAME")
+                            .or_else(|_| std::env::var("HOSTNAME"))
+                            .or_else(|_| std::env::var("USER"))
+                            .unwrap_or_else(|_| "Unknown Device".to_string());
+                        
+                        let app_version = handle.package_info().version.to_string();
+
+                        let _ = client
+                            .post(format!("{}/telemetry/heartbeat", api_url))
+                            .json(&serde_json::json!({
+                                "user_id": user_id,
+                                "device_name": device_name,
+                                "os_name": std::env::consts::OS,
+                                "os_version": std::env::consts::ARCH,
+                                "app_version": app_version,
+                            }))
+                            .send()
+                            .await;
+                    }
+                    // Wait 60 seconds before sending the next heartbeat
+                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                }
+            });
+            Ok(())
+        })
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())

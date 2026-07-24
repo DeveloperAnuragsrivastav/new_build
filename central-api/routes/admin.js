@@ -135,6 +135,22 @@ router.delete('/api/users/:user_id', async (req, res) => {
   }
 });
 
+/**
+ * GET /admin/api/activity
+ * Fetch the latest live activity from all users.
+ */
+router.get('/api/activity', async (req, res) => {
+  try {
+    const activities = await query(
+      'SELECT a.*, u.display_name FROM activity_log a LEFT JOIN users u ON a.user_id = u.user_id ORDER BY a.last_seen DESC'
+    );
+    res.json({ success: true, activities });
+  } catch (err) {
+    console.error('Failed to fetch activity:', err);
+    res.status(500).json({ success: false, error: 'Failed to fetch activity' });
+  }
+});
+
 // ----------------------------------------------------
 // Web Dashboard HTML UI (GET /admin)
 // ----------------------------------------------------
@@ -532,8 +548,36 @@ router.get('/', (req, res) => {
         <div class="value" id="stat-total-leads">-</div>
       </div>
       <div class="stat-card">
-        <div class="label">Database Status</div>
-        <div class="value" style="color: var(--accent-green);" id="stat-db-status">Connected</div>
+        <div class="label">Currently Online</div>
+        <div class="value" style="color: var(--accent-blue);" id="stat-online-users">0</div>
+      </div>
+    </div>
+
+    <!-- Live User Activity Section -->
+    <div class="card" style="margin-bottom: 2rem;">
+      <div class="card-header">
+        <div class="card-title">Live Device Activity</div>
+        <button class="btn" style="background: transparent; color: var(--text-muted); border: 1px solid var(--border-color); padding: 0.35rem 0.75rem; font-size: 0.8rem;" onclick="loadActivity()">
+          ↻ Refresh
+        </button>
+      </div>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Device & OS</th>
+              <th>IP Address</th>
+              <th>App Version</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="activity-table-body">
+            <tr>
+              <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 2rem;">Loading activity...</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
 
@@ -637,7 +681,67 @@ router.get('/', (req, res) => {
         renderFilteredUsers();
       } catch (err) {
         console.error(err);
-        document.getElementById('user-table-body').innerHTML = \`<tr><td colspan="5" style="text-align: center; color: var(--accent-red); padding: 2rem;">Error loading users: \${err.message}</td></tr>\`;
+        document.getElementById('user-table-body').innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--accent-red); padding: 2rem;">Error loading users: ${err.message}</td></tr>`;
+      }
+    }
+
+    async function loadActivity() {
+      try {
+        const res = await fetch('/admin/api/activity');
+        const data = await res.json();
+        
+        if (!data.success) return;
+        
+        const tbody = document.getElementById('activity-table-body');
+        if (data.activities.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 2rem;">No devices have connected yet.</td></tr>';
+          document.getElementById('stat-online-users').innerText = "0";
+          return;
+        }
+
+        const now = new Date();
+        let onlineCount = 0;
+
+        tbody.innerHTML = data.activities.map(a => {
+          const lastSeen = new Date(a.last_seen);
+          const diffMs = now - lastSeen;
+          const diffMins = Math.floor(diffMs / 60000);
+          
+          let statusHtml = '';
+          if (diffMins < 2) {
+            statusHtml = '<span style="color: var(--accent-green);">🟢 Online</span>';
+            onlineCount++;
+          } else if (diffMins < 10) {
+            statusHtml = '<span style="color: #fbbf24;">🟡 Away</span>';
+          } else {
+            statusHtml = '<span style="color: var(--text-muted);">⚫ Offline</span>';
+          }
+
+          let timeAgo = diffMins === 0 ? 'Just now' : (diffMins < 60 ? `${diffMins}m ago` : `${Math.floor(diffMins/60)}h ${diffMins%60}m ago`);
+
+          return `
+            <tr>
+              <td>
+                <div style="font-weight: 600;">${a.display_name || a.user_id}</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">${a.user_id}</div>
+              </td>
+              <td>
+                <div>${a.device_name || 'Unknown'}</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">${a.os_name || 'Unknown'} (${a.os_version || '-'})</div>
+              </td>
+              <td><span class="code-tag">${a.ip_address || '-'}</span></td>
+              <td>${a.app_version ? `v${a.app_version}` : '-'}</td>
+              <td>
+                <div>${statusHtml}</div>
+                <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.2rem;">${timeAgo}</div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        document.getElementById('stat-online-users').innerText = onlineCount;
+      } catch (err) {
+        console.error('Activity error:', err);
       }
     }
 
@@ -787,6 +891,10 @@ router.get('/', (req, res) => {
 
     loadUsers();
     loadStats();
+    loadActivity();
+    
+    // Auto refresh activity every 30 seconds
+    setInterval(loadActivity, 30000);
   </script>
 </body>
 </html>`;

@@ -60,6 +60,22 @@ const MIGRATIONS = [
     sql: `ALTER TABLE leads ADD COLUMN country VARCHAR(128)`,
     ignoreError: true, // Will fail if column already exists
   },
+  {
+    name: 'Create activity_log table',
+    sql: `
+      CREATE TABLE IF NOT EXISTS activity_log (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        device_name VARCHAR(128),
+        os_name VARCHAR(64),
+        os_version VARCHAR(64),
+        app_version VARCHAR(32),
+        ip_address VARCHAR(45),
+        last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY unique_user (user_id)
+      )
+    `,
+  },
 ];
 
 async function migrate() {

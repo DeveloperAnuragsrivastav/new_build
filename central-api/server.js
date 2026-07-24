@@ -18,6 +18,7 @@ import { testConnection } from './db/connection.js';
 import authRoutes from './routes/auth.js';
 import leadsRoutes from './routes/leads.js';
 import adminRoutes from './routes/admin.js';
+import telemetryRoutes from './routes/telemetry.js';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3001');
@@ -43,6 +44,7 @@ app.get('/', (req, res) => {
 app.use('/auth', authRoutes);
 app.use('/leads', leadsRoutes);
 app.use('/admin', adminRoutes);
+app.use('/telemetry', telemetryRoutes);
 
 // Health check
 app.get('/health', async (req, res) => {
