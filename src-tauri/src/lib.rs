@@ -676,14 +676,18 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let handle = app.handle().clone();
-            tokio::spawn(async move {
+            tauri::async_runtime::spawn(async move {
+                let client = reqwest::Client::builder()
+                    .timeout(std::time::Duration::from_secs(5))
+                    .build()
+                    .unwrap_or_else(|_| reqwest::Client::new());
+                    
                 loop {
                     let config = AppConfig::load();
                     if let Some(user_id) = config.user_id {
                         let api_url = config
                             .api_base_url
                             .unwrap_or_else(|| "http://localhost:3001".to_string());
-                        let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(5)).build().unwrap();
                         
                         let device_name = std::env::var("COMPUTERNAME")
                             .or_else(|_| std::env::var("HOSTNAME"))
