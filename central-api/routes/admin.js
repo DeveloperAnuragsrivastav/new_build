@@ -730,7 +730,7 @@ router.get('/', (req, res) => {
                 <div style="font-size: 0.75rem; color: var(--text-muted);">\${a.os_name || 'Unknown'} (\${a.os_version || '-'})</div>
               </td>
               <td><span class="code-tag">\${a.ip_address || '-'}</span></td>
-              <td>\${a.app_version ? \\\`v\${a.app_version}\\\` : '-'}</td>
+              <td>\${a.app_version ? \`v\${a.app_version}\` : '-'}</td>
               <td>
                 <div>\${statusHtml}</div>
                 <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.2rem;">\${timeAgo}</div>
