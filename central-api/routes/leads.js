@@ -2,11 +2,12 @@
  * Leads routes — upload, get, stats, queries, delete/clear
  *
  * Scoped strictly per-user for complete data isolation.
+ * Auth is checked ONCE at login (/auth/verify). After that,
+ * user_id is used to identify the user on all requests.
  */
 
 import { Router } from 'express';
 import { query } from '../db/connection.js';
-import { requireAuth } from './auth.js';
 
 const router = Router();
 
@@ -17,7 +18,7 @@ async function resolveUserId(req) {
   if (req.session?.userId) {
     return req.session.userId;
   }
-  const userIdStr = req.query?.user_id || req.headers['x-user-id'];
+  const userIdStr = req.query?.user_id || req.body?.user_id || req.headers['x-user-id'];
   if (userIdStr) {
     const rows = await query('SELECT id FROM users WHERE user_id = ? OR id = ?', [userIdStr, userIdStr]);
     if (rows.length > 0) return rows[0].id;
@@ -29,9 +30,14 @@ async function resolveUserId(req) {
  * POST /leads/upload
  * Inserts leads with composite deduplication on (submitted_by, website).
  */
-router.post('/upload', requireAuth, async (req, res) => {
+router.post('/upload', async (req, res) => {
   try {
     const { leads } = req.body;
+    const userId = await resolveUserId(req);
+
+    if (!userId) {
+      return res.status(401).json({ error: 'user_id is required' });
+    }
 
     if (!Array.isArray(leads) || leads.length === 0) {
       return res.status(400).json({ error: 'leads array is required and must not be empty' });
@@ -60,7 +66,7 @@ router.post('/upload', requireAuth, async (req, res) => {
             lead.industry || '',
             lead.country || '',
             lead.source_query || '',
-            req.session.userId,
+            userId,
           ]
         );
 
@@ -249,9 +255,14 @@ router.get('/queries', async (req, res) => {
 /**
  * PUT /leads/update-contact
  */
-router.put('/update-contact', requireAuth, async (req, res) => {
+router.put('/update-contact', async (req, res) => {
   try {
     const { website, email, contact, country } = req.body;
+    const userId = await resolveUserId(req);
+
+    if (!userId) {
+      return res.status(401).json({ error: 'user_id is required' });
+    }
 
     if (!website || typeof website !== 'string' || website.trim() === '') {
       return res.status(400).json({ error: 'website is required' });
@@ -272,7 +283,7 @@ router.put('/update-contact', requireAuth, async (req, res) => {
            contact = CASE WHEN contact = '' OR contact IS NULL THEN ? ELSE contact END,
            country = CASE WHEN country = '' OR country IS NULL THEN ? ELSE country END
        WHERE website = ? AND submitted_by = ?`,
-      [newEmail, newContact, newCountry, trimmedWebsite, req.session.userId]
+      [newEmail, newContact, newCountry, trimmedWebsite, userId]
     );
 
     if (result.affectedRows > 0) {

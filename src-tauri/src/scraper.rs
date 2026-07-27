@@ -707,13 +707,13 @@ pub async fn run_scraper(
                         );
 
                         let config = AppConfig::load();
-                        if let Some(token) = config.session_token {
+                        if let Some(uid) = config.user_id {
                             let api_url = config
                                 .api_base_url
                                 .unwrap_or_else(|| "http://localhost:3001".to_string());
                             let client = Client::new();
                             let payload = serde_json::json!({
-                                "session_token": token,
+                                "user_id": uid,
                                 "leads": page_leads
                             });
 

@@ -204,7 +204,7 @@ pub async fn run_email_finder(
 
     let (api_client, api_url) = get_api_client();
     let config = AppConfig::load();
-    let session_token = config.session_token.clone().unwrap_or_default();
+    let user_id_str = config.user_id.clone().unwrap_or_default();
 
     emit_log("Fetching leads from database...", "info");
 
@@ -380,7 +380,7 @@ pub async fn run_email_finder(
 
             // Upload to central-api
             let payload = serde_json::json!({
-                "session_token": session_token,
+                "user_id": user_id_str,
                 "website": original_website, // Use original website so it updates the correct DB row
                 "email": e_str,
                 "contact": p_str,
