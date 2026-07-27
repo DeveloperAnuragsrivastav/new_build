@@ -215,12 +215,36 @@
             
             <textarea id="scraper-queries" class="crw-textarea" placeholder='site:.co.uk "SEO agency" "contact"&#10;site:.co.uk "digital marketing" "info@"' style="margin-bottom: 14px;"></textarea>
             
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
               <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--navy); font-weight:500; cursor:pointer;">
                 <input type="checkbox" id="setting-headless" checked style="accent-color: var(--gold-deep);">
                 Run Headless (Invisible browser)
               </label>
             </div>
+
+            <details id="exclude-domains-section" style="margin-bottom: 16px;">
+              <summary style="font-size: 12px; font-weight: 600; color: var(--navy); cursor: pointer; user-select: none; padding: 6px 0;">
+                ⛔ Exclude Domains <span style="font-weight:400; color:var(--navy-dim);">(optional — skip unwanted websites)</span>
+              </summary>
+              <div style="margin-top: 8px;">
+                <textarea id="exclude-domains" class="crw-textarea" style="min-height: 60px; max-height: 120px; font-size: 11px; margin-bottom: 6px;" placeholder="facebook.com&#10;linkedin.com&#10;yelp.com"></textarea>
+                <p style="font-size: 11px; color: var(--navy-dim); margin: 0; line-height: 1.5;">
+                  Enter one domain per line. Any scraped result containing this domain will be skipped.<br>
+                  Example: <code style="background:rgba(0,0,0,.06); padding:1px 4px; border-radius:3px; font-size:10px;">facebook.com</code> will skip all facebook.com URLs.<br>
+                  You can add multiple — one on each line.
+                </p>
+                <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px;">
+                  <button type="button" class="exclude-suggestion" data-domain="facebook.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ facebook.com</button>
+                  <button type="button" class="exclude-suggestion" data-domain="linkedin.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ linkedin.com</button>
+                  <button type="button" class="exclude-suggestion" data-domain="twitter.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ twitter.com</button>
+                  <button type="button" class="exclude-suggestion" data-domain="instagram.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ instagram.com</button>
+                  <button type="button" class="exclude-suggestion" data-domain="youtube.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ youtube.com</button>
+                  <button type="button" class="exclude-suggestion" data-domain="yelp.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ yelp.com</button>
+                  <button type="button" class="exclude-suggestion" data-domain="pinterest.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ pinterest.com</button>
+                  <button type="button" class="exclude-suggestion" data-domain="tiktok.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ tiktok.com</button>
+                </div>
+              </div>
+            </details>
 
             <div style="display: flex; gap: 10px; margin-bottom: 24px;">
               <button id="btn-scraper-start" class="crw-btn" style="height: 40px; padding: 0 24px; font-size: 13px;">▸ Start crawl</button>

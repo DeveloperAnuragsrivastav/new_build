@@ -177,6 +177,7 @@ pub async fn run_email_finder(
     app: AppHandle,
     mut rx: mpsc::Receiver<EmailFinderCommand>,
     queries: Vec<String>,
+    excluded_domains: Vec<String>,
 ) -> Result<(), String> {
     let emit_log = |msg: &str, level: &str| {
         let _ = app.emit(
@@ -238,13 +239,18 @@ pub async fn run_email_finder(
     missing_leads.sort_by(|a, b| a.0.cmp(&b.0));
     missing_leads.dedup_by(|a, b| a.0 == b.0); // Unique websites only
 
-    // Remove blacklisted domains
+    // Remove blacklisted domains + user excluded domains
     missing_leads.retain(|w| {
-        !w.0.contains("facebook.com")
-            && !w.0.contains("linkedin.com")
-            && !w.0.contains("twitter.com")
-            && !w.0.contains("instagram.com")
-            && !w.0.contains("youtube.com")
+        let url_lower = w.0.to_lowercase();
+        // Default blacklist
+        let default_blocked = !url_lower.contains("facebook.com")
+            && !url_lower.contains("linkedin.com")
+            && !url_lower.contains("twitter.com")
+            && !url_lower.contains("instagram.com")
+            && !url_lower.contains("youtube.com");
+        // User excluded domains
+        let user_allowed = !excluded_domains.iter().any(|d| url_lower.contains(d));
+        default_blocked && user_allowed
     });
 
     let total_missing = missing_leads.len();

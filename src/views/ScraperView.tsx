@@ -4,14 +4,39 @@ import { useAppStore } from '@/store/useAppStore';
 import { Play, Pause, Square, ChevronDown, ChevronUp, Terminal, Monitor, AlertTriangle, ArrowDown } from 'lucide-react';
 
 export const ScraperView: React.FC = () => {
-  const { scrapeJob, setScrapeStatus, clearScraperLogs, setScreencastFrame, setCaptchaDetected, addToast, setCurrentQueries, setScrapePhase } = useAppStore();
+  const {
+    scrapeJob,
+    setScrapeStatus,
+    clearScraperLogs,
+    setScreencastFrame,
+    setCaptchaDetected,
+    addToast,
+    setCurrentQueries,
+    setScrapePhase,
+    setExcludedDomains,
+  } = useAppStore();
 
   const [queriesInput, setQueriesInput] = useState<string>('SEO agency New York\nDigital marketing firm Miami');
+  const [excludeDomainsInput, setExcludeDomainsInput] = useState<string>('facebook.com\nlinkedin.com\ninstagram.com\ntwitter.com\nyoutube.com');
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
   const [headless, setHeadless] = useState<boolean>(true);
   const [proxyRotation, setProxyRotation] = useState<boolean>(true);
   const [userScrolledUp, setUserScrolledUp] = useState<boolean>(false);
   const [isAbortModalOpen, setIsAbortModalOpen] = useState(false);
+
+  const handleToggleExcludeDomain = (domain: string) => {
+    const list = excludeDomainsInput
+      .split('\n')
+      .map((d) => d.trim().toLowerCase())
+      .filter((d) => d.length > 0);
+
+    if (list.includes(domain)) {
+      setExcludeDomainsInput(list.filter((d) => d !== domain).join('\n'));
+    } else {
+      list.push(domain);
+      setExcludeDomainsInput(list.join('\n'));
+    }
+  };
 
   const logWindowRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -98,10 +123,16 @@ export const ScraperView: React.FC = () => {
       return;
     }
 
+    const excludedDomains = excludeDomainsInput
+      .split('\n')
+      .map((d) => d.trim().toLowerCase())
+      .filter((d) => d.length > 0);
+
     clearScraperLogs();
     setScreencastFrame(null);
     setCaptchaDetected(false);
     setCurrentQueries(queries);
+    setExcludedDomains(excludedDomains);
     setScrapePhase('scraping');
     setScrapeStatus('running');
 
@@ -110,6 +141,7 @@ export const ScraperView: React.FC = () => {
         queries,
         headless,
         proxy: proxyRotation ? 'auto' : null,
+        excludedDomains,
       });
     } catch (err: any) {
       console.error('Start scraper error:', err);
@@ -256,20 +288,8 @@ export const ScraperView: React.FC = () => {
           </button>
 
           {showAdvanced && (
-            <div className="mt-2 flex flex-wrap gap-6 rounded-lg bg-cream/40 p-2.5 text-xs text-navy border border-border">
-              {/* Commented out Fast Background Mode UI toggle as requested */}
-              {/* <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={headless}
-                  onChange={(e) => setHeadless(e.target.checked)}
-                  disabled={isActive}
-                  className="rounded border-border text-gold focus:ring-gold"
-                />
-                <span className="font-medium">Fast Background Mode (Recommended)</span>
-              </label> */}
-
-              <label className="flex items-center gap-2 cursor-pointer">
+            <div className="mt-2 rounded-lg bg-cream/40 p-3.5 text-xs text-navy border border-border space-y-3.5">
+              <label className="flex items-center gap-2 cursor-pointer w-full">
                 <input
                   type="checkbox"
                   checked={proxyRotation}
@@ -279,6 +299,52 @@ export const ScraperView: React.FC = () => {
                 />
                 <span className="font-medium">Auto-Rotate IP Addresses (Prevents Blocks)</span>
               </label>
+
+              <div className="border-t border-border/60 pt-3">
+                <label className="block text-xs font-bold uppercase tracking-wider text-navy-dim font-mono mb-1">
+                  ⛔ Excluded Domains (One Domain Per Line)
+                </label>
+                <textarea
+                  rows={3}
+                  value={excludeDomainsInput}
+                  onChange={(e) => setExcludeDomainsInput(e.target.value)}
+                  disabled={isActive}
+                  placeholder="e.g. facebook.com&#10;linkedin.com&#10;yelp.com"
+                  className="w-full rounded-lg border border-border bg-cream/30 p-2.5 font-mono text-xs text-navy placeholder:text-navy-faint focus:border-gold focus:outline-none disabled:opacity-50"
+                />
+                <p className="mt-1 text-[11px] text-navy-faint leading-relaxed">
+                  Any scraped result matching or containing these domains will be skipped. Useful for omitting directories, social platforms, or specific domains.
+                </p>
+                
+                {/* Exclude domain suggestion buttons */}
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-navy-faint font-mono mr-1">
+                    SUGGESTED FILTERS:
+                  </span>
+                  {['facebook.com', 'linkedin.com', 'instagram.com', 'twitter.com', 'youtube.com', 'yelp.com', 'pinterest.com', 'tiktok.com'].map((domain) => {
+                    const isExcluded = excludeDomainsInput
+                      .split('\n')
+                      .map((d) => d.trim().toLowerCase())
+                      .filter((d) => d.length > 0)
+                      .includes(domain);
+                    return (
+                      <button
+                        key={domain}
+                        type="button"
+                        disabled={isActive}
+                        onClick={() => handleToggleExcludeDomain(domain)}
+                        className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition-all ${
+                          isExcluded
+                            ? 'border-gold-deep bg-gold text-navy font-semibold'
+                            : 'border-border bg-cream/60 text-navy hover:bg-gold/20 hover:border-gold transition-colors disabled:opacity-50'
+                        }`}
+                      >
+                        {isExcluded ? `✓ ${domain}` : `+ ${domain}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -321,7 +387,10 @@ export const ScraperView: React.FC = () => {
                   setScrapePhase('finding_emails');
                   setScrapeStatus('running');
                   try {
-                    await invoke('start_email_finder', { queries: scrapeJob.currentQueries });
+                    await invoke('start_email_finder', {
+                      queries: scrapeJob.currentQueries,
+                      excludedDomains: scrapeJob.excludedDomains,
+                    });
                   } catch (err) {
                     console.error(err);
                     setScrapeStatus('completed');

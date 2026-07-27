@@ -287,6 +287,7 @@ pub async fn run_scraper(
     headless: bool,
     _proxy: Option<String>,
     mut rx: mpsc::Receiver<ScraperCommand>,
+    excluded_domains: Vec<String>,
 ) -> Result<(), ScraperError> {
     let emit_log = |msg: &str, level: &str| {
         let _ = app.emit(
@@ -667,6 +668,13 @@ pub async fn run_scraper(
                         }
 
                         let website = clean_url(raw_url);
+
+                        // Skip excluded domains
+                        let website_lower = website.to_lowercase();
+                        if excluded_domains.iter().any(|d| website_lower.contains(d)) {
+                            continue;
+                        }
+
                         let email = email_pattern().find(snippet).map_or("", |m| m.as_str());
                         let contact = phone_pattern().find(snippet).map_or("", |m| m.as_str());
                         let industry =

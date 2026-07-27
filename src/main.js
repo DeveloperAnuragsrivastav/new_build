@@ -427,9 +427,35 @@ async function setupScraperUI() {
   const btnRotate = document.getElementById('btn-scraper-rotate-proxy');
   const queriesInput = document.getElementById('scraper-queries');
   const headlessCheck = document.getElementById('setting-headless');
+  const excludeDomainsInput = document.getElementById('exclude-domains');
   
   const statQueries = document.getElementById('stat-queries');
   const statLeads = document.getElementById('stat-leads');
+
+  // Exclude domain suggestion buttons
+  document.querySelectorAll('.exclude-suggestion').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const domain = btn.dataset.domain;
+      const current = excludeDomainsInput.value.split('\n').map(d => d.trim()).filter(d => d.length > 0);
+      
+      if (current.includes(domain)) {
+        // Remove it
+        excludeDomainsInput.value = current.filter(d => d !== domain).join('\n');
+        btn.textContent = '+ ' + domain;
+        btn.style.opacity = '0.7';
+        btn.style.background = 'none';
+        btn.style.color = 'var(--navy)';
+      } else {
+        // Add it
+        current.push(domain);
+        excludeDomainsInput.value = current.join('\n');
+        btn.textContent = '✓ ' + domain;
+        btn.style.opacity = '1';
+        btn.style.background = 'var(--navy)';
+        btn.style.color = '#fff';
+      }
+    });
+  });
 
   // Register Tauri Event Listeners
   if (!unlistenLog) {
@@ -519,6 +545,7 @@ async function setupScraperUI() {
       btnRotate.style.display = 'none';
       queriesInput.disabled = false;
       headlessCheck.disabled = false;
+      excludeDomainsInput.disabled = false;
       
       // Remove glowing active scrape state
       document.querySelector('.scraper-log-panel').classList.remove('active-scrape');
@@ -539,6 +566,12 @@ async function setupScraperUI() {
       return;
     }
 
+    // Parse excluded domains
+    const excludedDomains = excludeDomainsInput.value
+      .split('\n')
+      .map(d => d.trim().toLowerCase())
+      .filter(d => d.length > 0);
+
     // UI state change
     btnStart.style.display = 'none';
     btnPause.style.display = 'block';
@@ -546,6 +579,7 @@ async function setupScraperUI() {
     btnResume.style.display = 'none';
     queriesInput.disabled = true;
     headlessCheck.disabled = true;
+    excludeDomainsInput.disabled = true;
     
     // Clear logs and stats
     document.getElementById('scraper-log-window').innerHTML = '';
@@ -558,13 +592,17 @@ async function setupScraperUI() {
     statQueries.textContent = `Queries: 0/${queries.length}`;
     statLeads.textContent = `Leads: 0`;
 
+    if (excludedDomains.length > 0) {
+      appendLog(`Excluding ${excludedDomains.length} domain(s): ${excludedDomains.join(', ')}`, 'info');
+    }
     appendLog('Starting engine...', 'info');
 
     try {
       await invoke('start_scraper', { 
         queries, 
         headless: headlessCheck.checked, 
-        proxy: null // Extensibility for proxy auth in the future
+        proxy: null,
+        excludedDomains
       });
     } catch (err) {
       appendLog(`Failed to start: ${err}`, 'error');
@@ -574,6 +612,7 @@ async function setupScraperUI() {
       btnRotate.style.display = 'none';
       queriesInput.disabled = false;
       headlessCheck.disabled = false;
+      excludeDomainsInput.disabled = false;
     }
   });
 
@@ -608,6 +647,7 @@ async function setupScraperUI() {
       btnRotate.style.display = 'none';
       queriesInput.disabled = false;
       headlessCheck.disabled = false;
+      excludeDomainsInput.disabled = false;
       
       // Remove glowing active scrape state
       document.querySelector('.scraper-log-panel').classList.remove('active-scrape');

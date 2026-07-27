@@ -73,6 +73,7 @@ interface AppState {
     emailsFound: number;
     phonesFound: number;
     currentQueries: string[];
+    excludedDomains: string[];
     logs: LogEntry[];
     screencastFrame: string | null;
     isCaptchaDetected: boolean;
@@ -80,6 +81,7 @@ interface AppState {
   setScrapeStatus: (status: 'idle' | 'running' | 'paused' | 'stopped' | 'completed') => void;
   setScrapePhase: (phase: 'scraping' | 'finding_emails') => void;
   setCurrentQueries: (queries: string[]) => void;
+  setExcludedDomains: (domains: string[]) => void;
   updateScrapeProgress: (current: number, total: number, found: number) => void;
   updateEmailFinderProgress: (current: number, total: number, emails: number, phones: number) => void;
   addScraperLog: (message: string, level?: LogEntry['level']) => void;
@@ -155,6 +157,7 @@ export const useAppStore = create<AppState>((set) => ({
     emailsFound: 0,
     phonesFound: 0,
     currentQueries: [],
+    excludedDomains: [],
     logs: [],
     screencastFrame: null,
     isCaptchaDetected: false,
@@ -170,6 +173,10 @@ export const useAppStore = create<AppState>((set) => ({
   setCurrentQueries: (queries) =>
     set((state) => ({
       scrapeJob: { ...state.scrapeJob, currentQueries: queries },
+    })),
+  setExcludedDomains: (domains) =>
+    set((state) => ({
+      scrapeJob: { ...state.scrapeJob, excludedDomains: domains },
     })),
   updateScrapeProgress: (currentQuery, totalQueries, leadsFound) =>
     set((state) => ({

@@ -93,10 +93,13 @@ export const App: React.FC = () => {
         
         // Transition to Phase 2: Email Finder
         setScrapePhase('finding_emails');
-        const { currentQueries } = useAppStore.getState().scrapeJob;
+        const { currentQueries, excludedDomains } = useAppStore.getState().scrapeJob;
         
         try {
-          await invoke('start_email_finder', { queries: currentQueries });
+          await invoke('start_email_finder', {
+            queries: currentQueries,
+            excludedDomains: excludedDomains,
+          });
         } catch (err) {
           console.error('Failed to start email finder:', err);
           setScrapeStatus('completed');

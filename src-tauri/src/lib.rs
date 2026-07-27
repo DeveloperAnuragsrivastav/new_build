@@ -470,6 +470,7 @@ async fn start_scraper(
     queries: Vec<String>,
     headless: bool,
     proxy: Option<String>,
+    excluded_domains: Option<Vec<String>>,
 ) -> Result<(), String> {
     let (tx, rx) = mpsc::channel(32);
 
@@ -479,9 +480,11 @@ async fn start_scraper(
         *tx_lock = Some(tx);
     }
 
+    let domains = excluded_domains.unwrap_or_default();
+
     // Spawn the scraper task in the background
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = run_scraper(app, queries, headless, proxy, rx).await {
+        if let Err(e) = run_scraper(app, queries, headless, proxy, rx, domains).await {
             eprintln!("Scraper error: {}", e);
         }
     });
@@ -521,6 +524,7 @@ async fn start_email_finder(
     app: AppHandle,
     state: State<'_, EmailFinderState>,
     queries: Vec<String>,
+    excluded_domains: Option<Vec<String>>,
 ) -> Result<(), String> {
     let (tx, rx) = mpsc::channel(32);
 
@@ -530,9 +534,11 @@ async fn start_email_finder(
         *tx_lock = Some(tx);
     }
 
+    let domains = excluded_domains.unwrap_or_default();
+
     // Spawn the email finder task in the background
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = run_email_finder(app, rx, queries).await {
+        if let Err(e) = run_email_finder(app, rx, queries, domains).await {
             eprintln!("Email Finder error: {}", e);
         }
     });
