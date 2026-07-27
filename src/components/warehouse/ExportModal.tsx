@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { FileSpreadsheet, X, Check, Filter, Layers, Calendar, Columns, CheckSquare, Square } from 'lucide-react';
+import { FileSpreadsheet, X, Check, Filter, Layers, Calendar, Columns, CheckSquare, Square, Mail } from 'lucide-react';
 
 export interface ExportOptions {
   dateFilter: 'all' | 'today' | 'week';
   industryFilter: string;
+  emailFilter: 'all' | 'with_email' | 'without_email';
   categorizeBy: 'none' | 'industry' | 'date';
   selectedColumns: string[];
   exportOnlySelected: boolean;
@@ -22,11 +23,11 @@ interface ExportModalProps {
 }
 
 const ALL_COLUMNS = [
-  { id: 'website', label: 'Website URL' },
-  { id: 'name', label: 'Contact Name' },
-  { id: 'email', label: 'Email Address' },
+  { id: 'email', label: 'Email Address ⭐' },
   { id: 'company_name', label: 'Company Name' },
+  { id: 'name', label: 'Contact Name' },
   { id: 'contact', label: 'Phone / Contact' },
+  { id: 'website', label: 'Website URL' },
   { id: 'industry', label: 'Industry Sector' },
   { id: 'source_query', label: 'Source Search Query' },
   { id: 'date_collected', label: 'Date Collected' },
@@ -46,14 +47,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 }) => {
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week'>(currentDateFilter || 'all');
   const [industryFilter, setIndustryFilter] = useState<string>(currentIndustryFilter || '');
+  const [emailFilter, setEmailFilter] = useState<'all' | 'with_email' | 'without_email'>('with_email');
   const [categorizeBy, setCategorizeBy] = useState<'none' | 'industry' | 'date'>('none');
   const [exportOnlySelected, setExportOnlySelected] = useState<boolean>(selectedLeadsCount > 0);
   const [selectedColumns, setSelectedColumns] = useState<string[]>([
-    'website',
-    'name',
     'email',
     'company_name',
+    'name',
     'contact',
+    'website',
     'industry',
     'date_collected',
   ]);
@@ -79,6 +81,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     onConfirmExport({
       dateFilter,
       industryFilter,
+      emailFilter,
       categorizeBy,
       selectedColumns,
       exportOnlySelected,
@@ -110,11 +113,40 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
         {/* Modal Form Content */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6">
-          {/* Section 1: Date Range Scope */}
+          {/* Section 1: Email Filter (Primary Target) */}
+          <div className="space-y-2 rounded-xl border border-live/30 bg-live/5 p-3">
+            <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-live font-mono">
+              <Mail className="h-4 w-4 text-live" />
+              <span>1. Target Filter — Email Status ⭐</span>
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { id: 'with_email', label: '✉️ Email Found Only', desc: 'Verified contacts only' },
+                { id: 'all', label: '🌐 All Leads', desc: 'With or without email' },
+                { id: 'without_email', label: '🔍 Needs Email', desc: 'No email found yet' },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setEmailFilter(item.id as any)}
+                  className={`flex flex-col text-left rounded-lg border p-2.5 transition-all ${
+                    emailFilter === item.id
+                      ? 'border-live bg-live/15 text-navy font-bold shadow-xs'
+                      : 'border-border bg-white text-navy-dim hover:bg-cream/50'
+                  }`}
+                >
+                  <span className="text-xs font-bold text-navy">{item.label}</span>
+                  <span className="text-[10px] text-navy-dim mt-0.5">{item.desc}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Section 2: Date Range Scope */}
           <div className="space-y-2">
             <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-navy-dim font-mono">
               <Calendar className="h-3.5 w-3.5 text-gold-deep" />
-              <span>1. Select Date Range</span>
+              <span>2. Select Date Range</span>
             </label>
             <div className="grid grid-cols-3 gap-2">
               {[
@@ -138,11 +170,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
           </div>
 
-          {/* Section 2: Industry Filter */}
+          {/* Section 3: Industry Filter */}
           <div className="space-y-2">
             <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-navy-dim font-mono">
               <Filter className="h-3.5 w-3.5 text-gold-deep" />
-              <span>2. Filter by Industry</span>
+              <span>3. Filter by Industry</span>
             </label>
             <select
               value={industryFilter}
@@ -158,11 +190,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </select>
           </div>
 
-          {/* Section 3: Excel Tab Categorization / Classification */}
+          {/* Section 4: Excel Tab Categorization / Classification */}
           <div className="space-y-2">
             <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-navy-dim font-mono">
               <Layers className="h-3.5 w-3.5 text-gold-deep" />
-              <span>3. Categorize into Excel Worksheets (Tabs)</span>
+              <span>4. Categorize into Excel Worksheets (Tabs)</span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {[
@@ -187,12 +219,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
           </div>
 
-          {/* Section 4: Column Selector */}
+          {/* Section 5: Column Selector */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-navy-dim font-mono">
                 <Columns className="h-3.5 w-3.5 text-gold-deep" />
-                <span>4. Select Columns to Include</span>
+                <span>5. Select Columns to Include</span>
               </label>
               <button
                 type="button"

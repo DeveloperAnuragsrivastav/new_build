@@ -30,7 +30,8 @@ router.post('/heartbeat', async (req, res) => {
         os_name = VALUES(os_name),
         os_version = VALUES(os_version),
         app_version = VALUES(app_version),
-        ip_address = VALUES(ip_address)
+        ip_address = VALUES(ip_address),
+        last_seen = NOW()
     `, [
       user_id.trim(),
       device_name || 'Unknown',

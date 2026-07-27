@@ -75,6 +75,15 @@ const MIGRATIONS = [
         UNIQUE KEY unique_user (user_id)
       )
     `,
+  {
+    name: 'Drop standalone website index if exists',
+    sql: `ALTER TABLE leads DROP INDEX website`,
+    ignoreError: true,
+  },
+  {
+    name: 'Add composite unique key on (submitted_by, website)',
+    sql: `ALTER TABLE leads ADD UNIQUE KEY idx_user_website (submitted_by, website)`,
+    ignoreError: true,
   },
 ];
 

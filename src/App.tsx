@@ -44,7 +44,7 @@ export const App: React.FC = () => {
             setSession({
               token: session.session_token,
               userId: session.user_id,
-              displayName: session.user_id,
+              displayName: session.display_name || session.user_id,
             });
           }
         }

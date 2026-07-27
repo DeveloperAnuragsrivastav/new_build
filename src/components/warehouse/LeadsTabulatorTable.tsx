@@ -218,6 +218,15 @@ export const LeadsTabulatorTable: React.FC<Props> = ({
             }
           },
         },
+        {
+          label: '🗑️ Delete Lead Permanently',
+          action: (_, row) => {
+            const data = row.getData() as LeadItem;
+            if (data.id && onDeleteLead) {
+              onDeleteLead(data.id);
+            }
+          },
+        },
       ],
     });
 

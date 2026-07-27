@@ -142,7 +142,7 @@ router.delete('/api/users/:user_id', async (req, res) => {
 router.get('/api/activity', async (req, res) => {
   try {
     const activities = await query(
-      'SELECT a.*, u.display_name FROM activity_log a LEFT JOIN users u ON a.user_id = u.user_id ORDER BY a.last_seen DESC'
+      'SELECT a.*, UNIX_TIMESTAMP(a.last_seen) AS last_seen_epoch, u.display_name FROM activity_log a LEFT JOIN users u ON a.user_id = u.user_id ORDER BY a.last_seen DESC'
     );
     res.json({ success: true, activities });
   } catch (err) {
@@ -699,12 +699,12 @@ router.get('/', (req, res) => {
           return;
         }
 
-        const now = new Date();
+        const nowMs = Date.now();
         let onlineCount = 0;
 
         tbody.innerHTML = data.activities.map(a => {
-          const lastSeen = new Date(a.last_seen);
-          const diffMs = now - lastSeen;
+          const lastSeenMs = (a.last_seen_epoch || 0) * 1000;
+          const diffMs = Math.max(0, nowMs - lastSeenMs);
           const diffMins = Math.floor(diffMs / 60000);
           
           let statusHtml = '';

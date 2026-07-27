@@ -58,6 +58,7 @@ async fn get_cached_session() -> Result<serde_json::Value, String> {
                         return Ok(serde_json::json!({
                             "logged_in": true,
                             "session_token": data["session_token"],
+                            "display_name": data["display_name"],
                             "user_id": user_id
                         }));
                     }
@@ -129,34 +130,45 @@ fn logout() -> Result<(), String> {
     config.save()
 }
 
-/// Helper to get the API client and base URL
-fn get_api_client() -> (Client, String) {
+/// Helper to get the API client, base URL, and current user_id
+fn get_api_client() -> (Client, String, Option<String>) {
     let config = AppConfig::load();
     let api_url = config
         .api_base_url
         .unwrap_or_else(|| "http://localhost:3001".to_string());
-    (Client::new(), api_url)
+    (Client::new(), api_url, config.user_id)
 }
 
 #[tauri::command]
 async fn get_stats() -> Result<Value, String> {
-    let (client, api_url) = get_api_client();
-    let res = client
-        .get(format!("{}/leads/stats", api_url))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let (client, api_url, user_id) = get_api_client();
+    let mut req = client.get(format!("{}/leads/stats", api_url));
+    if let Some(uid) = user_id {
+        req = req.query(&[("user_id", uid)]);
+    }
+    let res = req.send().await.map_err(|e| e.to_string())?;
     res.json().await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 async fn get_industries() -> Result<Value, String> {
-    let (client, api_url) = get_api_client();
-    let res = client
-        .get(format!("{}/leads/industries", api_url))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let (client, api_url, user_id) = get_api_client();
+    let mut req = client.get(format!("{}/leads/industries", api_url));
+    if let Some(uid) = user_id {
+        req = req.query(&[("user_id", uid)]);
+    }
+    let res = req.send().await.map_err(|e| e.to_string())?;
+    res.json().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_source_queries() -> Result<Value, String> {
+    let (client, api_url, user_id) = get_api_client();
+    let mut req = client.get(format!("{}/leads/queries", api_url));
+    if let Some(uid) = user_id {
+        req = req.query(&[("user_id", uid)]);
+    }
+    let res = req.send().await.map_err(|e| e.to_string())?;
     res.json().await.map_err(|e| e.to_string())
 }
 
@@ -167,9 +179,12 @@ async fn get_leads(
     search: Option<String>,
     source_query: Option<String>,
 ) -> Result<Value, String> {
-    let (client, api_url) = get_api_client();
+    let (client, api_url, user_id) = get_api_client();
     let mut request = client.get(format!("{}/leads/get", api_url));
 
+    if let Some(uid) = user_id {
+        request = request.query(&[("user_id", uid)]);
+    }
     if let Some(f) = filter {
         request = request.query(&[("filter", f)]);
     }
@@ -179,25 +194,40 @@ async fn get_leads(
     if let Some(s) = search {
         request = request.query(&[("search", s)]);
     }
-
-    let res = request.send().await.map_err(|e| e.to_string())?;
-    let mut data: Value = res.json().await.map_err(|e| e.to_string())?;
-
-    if let Some(q) = source_query {
+    if let Some(q) = &source_query {
         if !q.is_empty() {
-            if let Some(leads) = data["leads"].as_array_mut() {
-                leads.retain(|lead| {
-                    lead["source_query"]
-                        .as_str()
-                        .unwrap_or("")
-                        .to_lowercase()
-                        .contains(&q.to_lowercase())
-                });
-            }
+            request = request.query(&[("source_query", q)]);
         }
     }
 
+    let res = request.send().await.map_err(|e| e.to_string())?;
+    let data: Value = res.json().await.map_err(|e| e.to_string())?;
     Ok(data)
+}
+
+#[tauri::command]
+async fn clear_leads(older_than: Option<String>) -> Result<Value, String> {
+    let (client, api_url, user_id) = get_api_client();
+    let mut req = client.delete(format!("{}/leads/clear", api_url));
+    if let Some(uid) = user_id {
+        req = req.query(&[("user_id", uid)]);
+    }
+    if let Some(ot) = older_than {
+        req = req.query(&[("older_than", ot)]);
+    }
+    let res = req.send().await.map_err(|e| e.to_string())?;
+    res.json().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn delete_lead(lead_id: i64) -> Result<Value, String> {
+    let (client, api_url, user_id) = get_api_client();
+    let mut req = client.delete(format!("{}/leads/{}", api_url, lead_id));
+    if let Some(uid) = user_id {
+        req = req.query(&[("user_id", uid)]);
+    }
+    let res = req.send().await.map_err(|e| e.to_string())?;
+    res.json().await.map_err(|e| e.to_string())
 }
 
 fn sanitize_sheet_name(name: &str) -> String {
@@ -221,11 +251,11 @@ fn write_sheet_headers(
 ) -> Result<(), String> {
     for (i, col) in cols.iter().enumerate() {
         let label = match col.as_str() {
-            "website" => "Website URL",
-            "name" => "Contact Name",
             "email" => "Email Address",
             "company_name" => "Company Name",
+            "name" => "Contact Name",
             "contact" => "Phone / Contact",
+            "website" => "Website URL",
             "industry" => "Industry Sector",
             "source_query" => "Source Search Query",
             "date_collected" => "Date Collected",
@@ -260,14 +290,18 @@ async fn export_leads(
     industry: Option<String>,
     search: Option<String>,
     source_query: Option<String>,
+    email_filter: Option<String>,
     categorize_by: Option<String>,
     columns: Option<Vec<String>>,
     selected_ids: Option<Vec<i64>>,
 ) -> Result<String, String> {
-    let (client, api_url) = get_api_client();
+    let (client, api_url, user_id) = get_api_client();
     let mut request = client.get(format!("{}/leads/get", api_url));
     request = request.query(&[("limit", "50000")]);
 
+    if let Some(uid) = user_id {
+        request = request.query(&[("user_id", uid)]);
+    }
     if let Some(f) = &filter {
         if f != "all" {
             request = request.query(&[("filter", f)]);
@@ -283,6 +317,11 @@ async fn export_leads(
             request = request.query(&[("search", s)]);
         }
     }
+    if let Some(q) = &source_query {
+        if !q.is_empty() {
+            request = request.query(&[("source_query", q)]);
+        }
+    }
 
     let res = request.send().await.map_err(|e| e.to_string())?;
     let mut data: Value = res.json().await.map_err(|e| e.to_string())?;
@@ -291,14 +330,17 @@ async fn export_leads(
         .as_array_mut()
         .ok_or("Failed to parse leads")?;
 
-    if let Some(q) = source_query {
-        if !q.is_empty() {
+    // Email status filter
+    if let Some(ef) = &email_filter {
+        if ef == "with_email" {
             leads_list.retain(|lead| {
-                lead["source_query"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_lowercase()
-                    .contains(&q.to_lowercase())
+                let email = lead["email"].as_str().unwrap_or("").trim();
+                !email.is_empty() && email != "-"
+            });
+        } else if ef == "without_email" {
+            leads_list.retain(|lead| {
+                let email = lead["email"].as_str().unwrap_or("").trim();
+                email.is_empty() || email == "-"
             });
         }
     }
@@ -732,8 +774,11 @@ pub fn run() {
             logout,
             get_stats,
             get_industries,
+            get_source_queries,
             get_leads,
             export_leads,
+            clear_leads,
+            delete_lead,
             start_scraper,
             pause_scraper,
             resume_scraper,

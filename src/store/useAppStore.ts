@@ -92,6 +92,7 @@ interface AppState {
     leads: LeadItem[];
     stats: WarehouseStats;
     industries: string[];
+    sourceQueries: string[];
     filters: WarehouseFilters;
     selectedIds: number[];
     isLoading: boolean;
@@ -99,10 +100,13 @@ interface AppState {
   setWarehouseLeads: (leads: LeadItem[]) => void;
   setWarehouseStats: (stats: WarehouseStats) => void;
   setWarehouseIndustries: (industries: string[]) => void;
+  setWarehouseSourceQueries: (queries: string[]) => void;
   setWarehouseFilters: (filters: Partial<WarehouseFilters>) => void;
   setSelectedIds: (ids: number[]) => void;
   setWarehouseLoading: (loading: boolean) => void;
   syncWarehouseData: (options?: { showToast?: boolean }) => Promise<void>;
+  clearWarehouseLeads: (olderThan?: string) => Promise<void>;
+  deleteSingleLead: (leadId: number) => Promise<void>;
 
   // Toast System (Peak-End rule)
   toasts: ToastMessage[];
@@ -227,6 +231,7 @@ export const useAppStore = create<AppState>((set) => ({
       industriesCovered: 0,
     },
     industries: [],
+    sourceQueries: [],
     filters: {
       date: 'all',
       industry: '',
@@ -248,6 +253,10 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) => ({
       warehouse: { ...state.warehouse, industries },
     })),
+  setWarehouseSourceQueries: (sourceQueries) =>
+    set((state) => ({
+      warehouse: { ...state.warehouse, sourceQueries },
+    })),
   setWarehouseFilters: (newFilters) =>
     set((state) => ({
       warehouse: {
@@ -264,12 +273,13 @@ export const useAppStore = create<AppState>((set) => ({
       warehouse: { ...state.warehouse, isLoading: loading },
     })),
   syncWarehouseData: async (options = { showToast: false }) => {
-    const { warehouse, setWarehouseStats, setWarehouseIndustries, setWarehouseLeads, setWarehouseLoading, addToast } = useAppStore.getState();
+    const { warehouse, setWarehouseStats, setWarehouseIndustries, setWarehouseSourceQueries, setWarehouseLeads, setWarehouseLoading, addToast } = useAppStore.getState();
     setWarehouseLoading(true);
     try {
-      const [statsRes, indRes, leadsRes] = await Promise.all([
+      const [statsRes, indRes, queriesRes, leadsRes] = await Promise.all([
         invoke('get_stats') as Promise<any>,
         invoke('get_industries') as Promise<any>,
+        invoke('get_source_queries') as Promise<any>,
         invoke('get_leads', {
           filter: warehouse.filters.date,
           industry: warehouse.filters.industry || null,
@@ -285,6 +295,7 @@ export const useAppStore = create<AppState>((set) => ({
         industriesCovered: statsRes.industries_covered || 0,
       });
       setWarehouseIndustries(indRes.industries || []);
+      setWarehouseSourceQueries(queriesRes.queries || []);
       setWarehouseLeads(leadsRes.leads || []);
 
       if (options?.showToast) {
@@ -305,8 +316,44 @@ export const useAppStore = create<AppState>((set) => ({
       setWarehouseLoading(false);
     }
   },
-
-  // Toasts
+  clearWarehouseLeads: async (olderThan = 'all') => {
+    const { addToast, syncWarehouseData } = useAppStore.getState();
+    try {
+      const res = (await invoke('clear_leads', { olderThan })) as any;
+      addToast({
+        type: 'success',
+        title: 'Leads Cleared',
+        message: res.message || 'Leads permanently deleted',
+      });
+      await syncWarehouseData();
+    } catch (err: any) {
+      console.error('Failed to clear leads:', err);
+      addToast({
+        type: 'error',
+        title: 'Clear Failed',
+        message: typeof err === 'string' ? err : 'Could not clear leads',
+      });
+    }
+  },
+  deleteSingleLead: async (leadId: number) => {
+    const { addToast, syncWarehouseData } = useAppStore.getState();
+    try {
+      await invoke('delete_lead', { leadId });
+      addToast({
+        type: 'info',
+        title: 'Lead Deleted',
+        message: 'Lead permanently removed from database',
+      });
+      await syncWarehouseData();
+    } catch (err: any) {
+      console.error('Failed to delete lead:', err);
+      addToast({
+        type: 'error',
+        title: 'Delete Failed',
+        message: typeof err === 'string' ? err : 'Could not delete lead',
+      });
+    }
+  },
   toasts: [],
   addToast: (toast) =>
     set((state) => {
