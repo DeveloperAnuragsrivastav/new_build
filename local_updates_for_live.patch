@@ -1,0 +1,2738 @@
+diff --git a/central-api/db/migrate.js b/central-api/db/migrate.js
+index 536937a..4043e28 100644
+--- a/central-api/db/migrate.js
++++ b/central-api/db/migrate.js
+@@ -75,6 +75,7 @@ const MIGRATIONS = [
+         UNIQUE KEY unique_user (user_id)
+       )
+     `,
++  },
+   {
+     name: 'Drop standalone website index if exists',
+     sql: `ALTER TABLE leads DROP INDEX website`,
+diff --git a/central-api/server.js b/central-api/server.js
+index 84e3357..42db2b3 100644
+--- a/central-api/server.js
++++ b/central-api/server.js
+@@ -22,7 +22,7 @@ import telemetryRoutes from './routes/telemetry.js';
+ import updaterRoutes from './routes/updater.js';
+ 
+ const app = express();
+-const PORT = parseInt(process.env.PORT || '3001');
++const PORT = parseInt(process.env.PORT || '3333');
+ 
+ // ---- Middleware ----
+ app.use(cors());
+diff --git a/src-tauri/Cargo.lock b/src-tauri/Cargo.lock
+index c3e3b24..9a62373 100644
+--- a/src-tauri/Cargo.lock
++++ b/src-tauri/Cargo.lock
+@@ -56,6 +56,12 @@ dependencies = [
+  "derive_arbitrary",
+ ]
+ 
++[[package]]
++name = "arrayvec"
++version = "0.7.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
++
+ [[package]]
+ name = "async-broadcast"
+ version = "0.7.2"
+@@ -107,7 +113,7 @@ dependencies = [
+  "futures-lite",
+  "parking",
+  "polling",
+- "rustix",
++ "rustix 1.1.4",
+  "slab",
+  "windows-sys 0.61.2",
+ ]
+@@ -138,7 +144,7 @@ dependencies = [
+  "cfg-if",
+  "event-listener",
+  "futures-lite",
+- "rustix",
++ "rustix 1.1.4",
+ ]
+ 
+ [[package]]
+@@ -164,7 +170,7 @@ dependencies = [
+  "cfg-if",
+  "futures-core",
+  "futures-io",
+- "rustix",
++ "rustix 1.1.4",
+  "signal-hook-registry",
+  "slab",
+  "windows-sys 0.61.2",
+@@ -274,6 +280,29 @@ version = "0.22.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+ 
++[[package]]
++name = "bindgen"
++version = "0.69.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "271383c67ccabffb7381723dea0672a673f292304fcb45c01cc648c7a8d58088"
++dependencies = [
++ "bitflags 2.13.1",
++ "cexpr",
++ "clang-sys",
++ "itertools",
++ "lazy_static",
++ "lazycell",
++ "log",
++ "prettyplease",
++ "proc-macro2",
++ "quote",
++ "regex",
++ "rustc-hash 1.1.0",
++ "shlex 1.3.0",
++ "syn 2.0.119",
++ "which 4.4.2",
++]
++
+ [[package]]
+ name = "bit-set"
+ version = "0.8.0"
+@@ -468,7 +497,7 @@ dependencies = [
+  "find-msvc-tools",
+  "jobserver",
+  "libc",
+- "shlex",
++ "shlex 2.0.1",
+ ]
+ 
+ [[package]]
+@@ -477,6 +506,15 @@ version = "1.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "6d43a04d8753f35258c91f8ec639f792891f748a1edbd759cf1dcea3382ad83c"
+ 
++[[package]]
++name = "cexpr"
++version = "0.6.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6fac387a98bb7c37292057cffc56d62ecb629900026402633ae9160df93a8766"
++dependencies = [
++ "nom",
++]
++
+ [[package]]
+ name = "cfb"
+ version = "0.7.3"
+@@ -537,14 +575,14 @@ dependencies = [
+  "futures",
+  "futures-timer",
+  "pin-project-lite",
+- "reqwest 0.13.4",
++ "reqwest",
+  "serde",
+  "serde_json",
+  "thiserror 2.0.18",
+  "tokio",
+  "tracing",
+  "url",
+- "which",
++ "which 8.0.5",
+  "windows-registry",
+ ]
+ 
+@@ -568,7 +606,7 @@ checksum = "edd2cc8c9431726edce9f5ceb3ca1b711dde0f818cd6fb34808a00556ce73135"
+ dependencies = [
+  "anyhow",
+  "directories",
+- "reqwest 0.13.4",
++ "reqwest",
+  "serde",
+  "thiserror 2.0.18",
+  "tokio",
+@@ -617,6 +655,17 @@ dependencies = [
+  "windows-link 0.2.1",
+ ]
+ 
++[[package]]
++name = "clang-sys"
++version = "1.9.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "157a8ba7b480713b56f4c09fd13fc3e0a22a5dfab8097ba61cbc5feef950788a"
++dependencies = [
++ "glob",
++ "libc",
++ "libloading 0.8.9",
++]
++
+ [[package]]
+ name = "cmake"
+ version = "0.1.58"
+@@ -690,7 +739,7 @@ dependencies = [
+  "bitflags 2.13.1",
+  "core-foundation 0.10.1",
+  "core-graphics-types",
+- "foreign-types 0.5.0",
++ "foreign-types",
+  "libc",
+ ]
+ 
+@@ -957,7 +1006,7 @@ version = "0.5.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ab8ecd87370524b461f8557c119c405552c396ed91fc0a8eec68679eab26f94a"
+ dependencies = [
+- "libloading",
++ "libloading 0.8.9",
+ ]
+ 
+ [[package]]
+@@ -1165,6 +1214,12 @@ dependencies = [
+  "pin-project-lite",
+ ]
+ 
++[[package]]
++name = "extended"
++version = "0.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "af9673d8203fcb076b19dfd17e38b3d4ae9f44959416ea532ce72415a6020365"
++
+ [[package]]
+ name = "fastrand"
+ version = "2.4.1"
+@@ -1229,15 +1284,6 @@ version = "0.2.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+ 
+-[[package]]
+-name = "foreign-types"
+-version = "0.3.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f6f339eb8adc052cd2ca78910fda869aefa38d22d5cb648e6485e4d3fc06f3b1"
+-dependencies = [
+- "foreign-types-shared 0.1.1",
+-]
+-
+ [[package]]
+ name = "foreign-types"
+ version = "0.5.0"
+@@ -1245,7 +1291,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d737d9aa519fb7b749cbc3b962edcf310a8dd1f4b67c91c4f83975dbdd17d965"
+ dependencies = [
+  "foreign-types-macros",
+- "foreign-types-shared 0.3.1",
++ "foreign-types-shared",
+ ]
+ 
+ [[package]]
+@@ -1259,12 +1305,6 @@ dependencies = [
+  "syn 2.0.119",
+ ]
+ 
+-[[package]]
+-name = "foreign-types-shared"
+-version = "0.1.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "00b0228411908ca8685dba7fc2cdd70ec9990a6e753e89b6ac91a84c40fbaf4b"
+-
+ [[package]]
+ name = "foreign-types-shared"
+ version = "0.3.1"
+@@ -1744,6 +1784,15 @@ version = "0.4.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+ 
++[[package]]
++name = "home"
++version = "0.5.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cc627f471c528ff0c4a49e1d5e60450c8f6461dd6d10ba9dcd3a61d3dff7728d"
++dependencies = [
++ "windows-sys 0.61.2",
++]
++
+ [[package]]
+ name = "html5ever"
+ version = "0.38.0"
+@@ -1829,22 +1878,6 @@ dependencies = [
+  "tower-service",
+ ]
+ 
+-[[package]]
+-name = "hyper-tls"
+-version = "0.6.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "70206fc6890eaca9fde8a0bf71caa2ddfc9fe045ac9e5c70df101a7dbde866e0"
+-dependencies = [
+- "bytes",
+- "http-body-util",
+- "hyper",
+- "hyper-util",
+- "native-tls",
+- "tokio",
+- "tokio-native-tls",
+- "tower-service",
+-]
+-
+ [[package]]
+ name = "hyper-util"
+ version = "0.1.20"
+@@ -2070,6 +2103,15 @@ dependencies = [
+  "once_cell",
+ ]
+ 
++[[package]]
++name = "itertools"
++version = "0.12.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ba291022dbbd398a455acf126c1e341954079855bc60dfdda641363bd6922569"
++dependencies = [
++ "either",
++]
++
+ [[package]]
+ name = "itoa"
+ version = "1.0.18"
+@@ -2227,6 +2269,18 @@ dependencies = [
+  "unicode-segmentation",
+ ]
+ 
++[[package]]
++name = "lazy_static"
++version = "1.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
++
++[[package]]
++name = "lazycell"
++version = "1.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "830d08ce1d1d941e6b30645f1a0eb5643013d835ce3779a5fc208261dbe10f55"
++
+ [[package]]
+ name = "lead-scraper"
+ version = "0.2.3"
+@@ -2237,11 +2291,12 @@ dependencies = [
+  "dirs",
+  "futures",
+  "regex",
+- "reqwest 0.12.28",
++ "reqwest",
+  "rfd",
+  "rust_xlsxwriter",
+  "serde",
+  "serde_json",
++ "symphonia",
+  "tauri",
+  "tauri-build",
+  "tauri-plugin-opener",
+@@ -2250,6 +2305,7 @@ dependencies = [
+  "tokio",
+  "tokio-stream",
+  "urlencoding",
++ "whisper-rs",
+ ]
+ 
+ [[package]]
+@@ -2272,7 +2328,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "6e9ec52138abedcc58dc17a7c6c0c00a2bdb4f3427c7f63fa97fd0d859155caf"
+ dependencies = [
+  "gtk-sys",
+- "libloading",
++ "libloading 0.7.4",
+  "once_cell",
+ ]
+ 
+@@ -2301,6 +2357,16 @@ dependencies = [
+  "winapi",
+ ]
+ 
++[[package]]
++name = "libloading"
++version = "0.8.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
++dependencies = [
++ "cfg-if",
++ "windows-link 0.2.1",
++]
++
+ [[package]]
+ name = "libredox"
+ version = "0.1.18"
+@@ -2310,6 +2376,12 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "linux-raw-sys"
++version = "0.4.15"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d26c52dbd32dccf2d10cac7725f8eae5296885fb5703b261f7d0a0739ec807ab"
++
+ [[package]]
+ name = "linux-raw-sys"
+ version = "0.12.1"
+@@ -2375,6 +2447,12 @@ version = "0.3.17"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "6877bb514081ee2a7ff5ef9de3281f14a4dd4bceac4c09388074a6b5df8a139a"
+ 
++[[package]]
++name = "minimal-lexical"
++version = "0.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
++
+ [[package]]
+ name = "minisign-verify"
+ version = "0.2.5"
+@@ -2423,23 +2501,6 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
+-[[package]]
+-name = "native-tls"
+-version = "0.2.18"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "465500e14ea162429d264d44189adc38b199b62b1c21eea9f69e4b73cb03bbf2"
+-dependencies = [
+- "libc",
+- "log",
+- "openssl",
+- "openssl-probe",
+- "openssl-sys",
+- "schannel",
+- "security-framework",
+- "security-framework-sys",
+- "tempfile",
+-]
+-
+ [[package]]
+ name = "ndk"
+ version = "0.9.0"
+@@ -2470,6 +2531,16 @@ version = "1.0.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+ 
++[[package]]
++name = "nom"
++version = "7.1.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d273983c5a657a70a3e8f2a01329822f3b8c8172b73826411a55751e404a0a4a"
++dependencies = [
++ "memchr",
++ "minimal-lexical",
++]
++
+ [[package]]
+ name = "num-conv"
+ version = "0.2.2"
+@@ -2732,49 +2803,12 @@ dependencies = [
+  "libc",
+ ]
+ 
+-[[package]]
+-name = "openssl"
+-version = "0.10.81"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "77823a27f0babb03091cb9ed9ef80af3b39dbc82f97e8fa530374b7dafd87a45"
+-dependencies = [
+- "bitflags 2.13.1",
+- "cfg-if",
+- "foreign-types 0.3.2",
+- "libc",
+- "openssl-macros",
+- "openssl-sys",
+-]
+-
+-[[package]]
+-name = "openssl-macros"
+-version = "0.1.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a948666b637a0f465e8564c73e89d4dde00d72d4d473cc972f390fc3dcee7d9c"
+-dependencies = [
+- "proc-macro2",
+- "quote",
+- "syn 2.0.119",
+-]
+-
+ [[package]]
+ name = "openssl-probe"
+ version = "0.2.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
+ 
+-[[package]]
+-name = "openssl-sys"
+-version = "0.9.117"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b47e7e6bb2c38cd930d25a23b40fa52e068c10e85f3e03a7f5ba5aaca5713695"
+-dependencies = [
+- "cc",
+- "libc",
+- "pkg-config",
+- "vcpkg",
+-]
+-
+ [[package]]
+ name = "option-ext"
+ version = "0.2.0"
+@@ -2990,7 +3024,7 @@ dependencies = [
+  "concurrent-queue",
+  "hermit-abi",
+  "pin-project-lite",
+- "rustix",
++ "rustix 1.1.4",
+  "windows-sys 0.61.2",
+ ]
+ 
+@@ -3030,6 +3064,16 @@ version = "0.1.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
+ 
++[[package]]
++name = "prettyplease"
++version = "0.2.37"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b"
++dependencies = [
++ "proc-macro2",
++ "syn 2.0.119",
++]
++
+ [[package]]
+ name = "proc-macro-crate"
+ version = "1.3.1"
+@@ -3121,7 +3165,7 @@ dependencies = [
+  "pin-project-lite",
+  "quinn-proto",
+  "quinn-udp",
+- "rustc-hash",
++ "rustc-hash 2.1.3",
+  "rustls",
+  "socket2",
+  "thiserror 2.0.18",
+@@ -3143,7 +3187,7 @@ dependencies = [
+  "rand 0.10.2",
+  "rand_pcg",
+  "ring",
+- "rustc-hash",
++ "rustc-hash 2.1.3",
+  "rustls",
+  "rustls-pki-types",
+  "slab",
+@@ -3318,46 +3362,6 @@ version = "0.8.11"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
+ 
+-[[package]]
+-name = "reqwest"
+-version = "0.12.28"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "eddd3ca559203180a307f12d114c268abf583f59b03cb906fd0b3ff8646c1147"
+-dependencies = [
+- "base64 0.22.1",
+- "bytes",
+- "encoding_rs",
+- "futures-core",
+- "h2",
+- "http",
+- "http-body",
+- "http-body-util",
+- "hyper",
+- "hyper-rustls",
+- "hyper-tls",
+- "hyper-util",
+- "js-sys",
+- "log",
+- "mime",
+- "native-tls",
+- "percent-encoding",
+- "pin-project-lite",
+- "rustls-pki-types",
+- "serde",
+- "serde_json",
+- "serde_urlencoded",
+- "sync_wrapper",
+- "tokio",
+- "tokio-native-tls",
+- "tower",
+- "tower-http",
+- "tower-service",
+- "url",
+- "wasm-bindgen",
+- "wasm-bindgen-futures",
+- "web-sys",
+-]
+-
+ [[package]]
+ name = "reqwest"
+ version = "0.13.4"
+@@ -3366,8 +3370,10 @@ checksum = "219c5811de6525e5416c7d5d53bb656d3afdbc6c5af816e0802bcfa42dbdc1c3"
+ dependencies = [
+  "base64 0.22.1",
+  "bytes",
++ "encoding_rs",
+  "futures-core",
+  "futures-util",
++ "h2",
+  "http",
+  "http-body",
+  "http-body-util",
+@@ -3376,6 +3382,7 @@ dependencies = [
+  "hyper-util",
+  "js-sys",
+  "log",
++ "mime",
+  "percent-encoding",
+  "pin-project-lite",
+  "quinn",
+@@ -3384,6 +3391,7 @@ dependencies = [
+  "rustls-platform-verifier",
+  "serde",
+  "serde_json",
++ "serde_urlencoded",
+  "sync_wrapper",
+  "tokio",
+  "tokio-rustls",
+@@ -3448,6 +3456,12 @@ dependencies = [
+  "zip 7.2.0",
+ ]
+ 
++[[package]]
++name = "rustc-hash"
++version = "1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2"
++
+ [[package]]
+ name = "rustc-hash"
+ version = "2.1.3"
+@@ -3463,6 +3477,19 @@ dependencies = [
+  "semver",
+ ]
+ 
++[[package]]
++name = "rustix"
++version = "0.38.44"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fdb5bc1ae2baa591800df16c9ca78619bf65c0488b41b96ccec5d11220d8c154"
++dependencies = [
++ "bitflags 2.13.1",
++ "errno",
++ "libc",
++ "linux-raw-sys 0.4.15",
++ "windows-sys 0.59.0",
++]
++
+ [[package]]
+ name = "rustix"
+ version = "1.1.4"
+@@ -3472,7 +3499,7 @@ dependencies = [
+  "bitflags 2.13.1",
+  "errno",
+  "libc",
+- "linux-raw-sys",
++ "linux-raw-sys 0.12.1",
+  "windows-sys 0.61.2",
+ ]
+ 
+@@ -3682,7 +3709,7 @@ dependencies = [
+  "phf",
+  "phf_codegen",
+  "precomputed-hash",
+- "rustc-hash",
++ "rustc-hash 2.1.3",
+  "servo_arc",
+  "smallvec",
+ ]
+@@ -3752,9 +3779,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "serde_json"
+-version = "1.0.150"
++version = "1.0.151"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e8014e44b4736ed0538adeecded0fce2a272f22dc9578a7eb6b2d9993c74cfb9"
++checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
+ dependencies = [
+  "itoa",
+  "memchr",
+@@ -3889,6 +3916,12 @@ dependencies = [
+  "digest",
+ ]
+ 
++[[package]]
++name = "shlex"
++version = "1.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0fda2ff0d084019ba4d7c6f371c95d8fd75ce3524c3cb8fb653a3023f6323e64"
++
+ [[package]]
+ name = "shlex"
+ version = "2.0.1"
+@@ -4056,6 +4089,152 @@ dependencies = [
+  "serde_json",
+ ]
+ 
++[[package]]
++name = "symphonia"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5773a4c030a19d9bfaa090f49746ff35c75dfddfa700df7a5939d5e076a57039"
++dependencies = [
++ "lazy_static",
++ "symphonia-bundle-flac",
++ "symphonia-bundle-mp3",
++ "symphonia-codec-adpcm",
++ "symphonia-codec-pcm",
++ "symphonia-codec-vorbis",
++ "symphonia-core",
++ "symphonia-format-mkv",
++ "symphonia-format-ogg",
++ "symphonia-format-riff",
++ "symphonia-metadata",
++]
++
++[[package]]
++name = "symphonia-bundle-flac"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c91565e180aea25d9b80a910c546802526ffd0072d0b8974e3ebe59b686c9976"
++dependencies = [
++ "log",
++ "symphonia-core",
++ "symphonia-metadata",
++ "symphonia-utils-xiph",
++]
++
++[[package]]
++name = "symphonia-bundle-mp3"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4872dd6bb56bf5eac799e3e957aa1981086c3e613b27e0ac23b176054f7c57ed"
++dependencies = [
++ "lazy_static",
++ "log",
++ "symphonia-core",
++ "symphonia-metadata",
++]
++
++[[package]]
++name = "symphonia-codec-adpcm"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2dddc50e2bbea4cfe027441eece77c46b9f319748605ab8f3443350129ddd07f"
++dependencies = [
++ "log",
++ "symphonia-core",
++]
++
++[[package]]
++name = "symphonia-codec-pcm"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4e89d716c01541ad3ebe7c91ce4c8d38a7cf266a3f7b2f090b108fb0cb031d95"
++dependencies = [
++ "log",
++ "symphonia-core",
++]
++
++[[package]]
++name = "symphonia-codec-vorbis"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f025837c309cd69ffef572750b4a2257b59552c5399a5e49707cc5b1b85d1c73"
++dependencies = [
++ "log",
++ "symphonia-core",
++ "symphonia-utils-xiph",
++]
++
++[[package]]
++name = "symphonia-core"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ea00cc4f79b7f6bb7ff87eddc065a1066f3a43fe1875979056672c9ef948c2af"
++dependencies = [
++ "arrayvec",
++ "bitflags 1.3.2",
++ "bytemuck",
++ "lazy_static",
++ "log",
++]
++
++[[package]]
++name = "symphonia-format-mkv"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "122d786d2c43a49beb6f397551b4a050d8229eaa54c7ddf9ee4b98899b8742d0"
++dependencies = [
++ "lazy_static",
++ "log",
++ "symphonia-core",
++ "symphonia-metadata",
++ "symphonia-utils-xiph",
++]
++
++[[package]]
++name = "symphonia-format-ogg"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2b4955c67c1ed3aa8ae8428d04ca8397fbef6a19b2b051e73b5da8b1435639cb"
++dependencies = [
++ "log",
++ "symphonia-core",
++ "symphonia-metadata",
++ "symphonia-utils-xiph",
++]
++
++[[package]]
++name = "symphonia-format-riff"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c2d7c3df0e7d94efb68401d81906eae73c02b40d5ec1a141962c592d0f11a96f"
++dependencies = [
++ "extended",
++ "log",
++ "symphonia-core",
++ "symphonia-metadata",
++]
++
++[[package]]
++name = "symphonia-metadata"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "36306ff42b9ffe6e5afc99d49e121e0bd62fe79b9db7b9681d48e29fa19e6b16"
++dependencies = [
++ "encoding_rs",
++ "lazy_static",
++ "log",
++ "symphonia-core",
++]
++
++[[package]]
++name = "symphonia-utils-xiph"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ee27c85ab799a338446b68eec77abf42e1a6f1bb490656e121c6e27bfbab9f16"
++dependencies = [
++ "symphonia-core",
++ "symphonia-metadata",
++]
++
+ [[package]]
+ name = "syn"
+ version = "1.0.109"
+@@ -4229,7 +4408,7 @@ dependencies = [
+  "percent-encoding",
+  "plist",
+  "raw-window-handle",
+- "reqwest 0.13.4",
++ "reqwest",
+  "serde",
+  "serde_json",
+  "serde_repr",
+@@ -4376,7 +4555,7 @@ dependencies = [
+  "minisign-verify",
+  "osakit",
+  "percent-encoding",
+- "reqwest 0.13.4",
++ "reqwest",
+  "rustls",
+  "semver",
+  "serde",
+@@ -4502,7 +4681,7 @@ dependencies = [
+  "fastrand",
+  "getrandom 0.4.3",
+  "once_cell",
+- "rustix",
++ "rustix 1.1.4",
+  "windows-sys 0.61.2",
+ ]
+ 
+@@ -4638,16 +4817,6 @@ dependencies = [
+  "syn 2.0.119",
+ ]
+ 
+-[[package]]
+-name = "tokio-native-tls"
+-version = "0.3.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "bbae76ab933c85776efabc971569dd6119c580d8f5d448769dec1764bf796ef2"
+-dependencies = [
+- "native-tls",
+- "tokio",
+-]
+-
+ [[package]]
+ name = "tokio-rustls"
+ version = "0.26.4"
+@@ -5066,12 +5235,6 @@ dependencies = [
+  "wasm-bindgen",
+ ]
+ 
+-[[package]]
+-name = "vcpkg"
+-version = "0.2.15"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
+-
+ [[package]]
+ name = "version-compare"
+ version = "0.2.1"
+@@ -5214,7 +5377,7 @@ checksum = "2857dd20b54e916ec7253b3d6b4d5c4d7d4ca2c33c2e11c6c76a99bd8744755d"
+ dependencies = [
+  "cc",
+  "downcast-rs",
+- "rustix",
++ "rustix 1.1.4",
+  "scoped-tls",
+  "smallvec",
+  "wayland-sys",
+@@ -5227,7 +5390,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "645c7c96bb74690c3189b5c9cb4ca1627062bb23693a4fad9d8c3de958260144"
+ dependencies = [
+  "bitflags 2.13.1",
+- "rustix",
++ "rustix 1.1.4",
+  "wayland-backend",
+  "wayland-scanner",
+ ]
+@@ -5387,6 +5550,18 @@ dependencies = [
+  "windows-core 0.61.2",
+ ]
+ 
++[[package]]
++name = "which"
++version = "4.4.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "87ba24419a2078cd2b0f2ede2691b6c66d8e47836da3b6db8265ebad47afbfc7"
++dependencies = [
++ "either",
++ "home",
++ "once_cell",
++ "rustix 0.38.44",
++]
++
+ [[package]]
+ name = "which"
+ version = "8.0.5"
+@@ -5396,6 +5571,27 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "whisper-rs"
++version = "0.11.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ed7a191078e189d96d029244ab1dff159775adec71dc89a222e9bb9d21a7d161"
++dependencies = [
++ "whisper-rs-sys",
++]
++
++[[package]]
++name = "whisper-rs-sys"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2834f4ca6472b02748c6c282a60cea538f962428f79e685c3205a08efd711336"
++dependencies = [
++ "bindgen",
++ "cfg-if",
++ "cmake",
++ "fs_extra",
++]
++
+ [[package]]
+ name = "winapi"
+ version = "0.3.9"
+@@ -5959,7 +6155,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "32e45ad4206f6d2479085147f02bc2ef834ac85886624a23575ae137c8aa8156"
+ dependencies = [
+  "libc",
+- "rustix",
++ "rustix 1.1.4",
+ ]
+ 
+ [[package]]
+@@ -6007,7 +6203,7 @@ dependencies = [
+  "hex",
+  "libc",
+  "ordered-stream",
+- "rustix",
++ "rustix 1.1.4",
+  "serde",
+  "serde_repr",
+  "tracing",
+diff --git a/src-tauri/Cargo.toml b/src-tauri/Cargo.toml
+index 35f256e..9d2ed16 100644
+--- a/src-tauri/Cargo.toml
++++ b/src-tauri/Cargo.toml
+@@ -16,9 +16,7 @@ tauri-build = { version = "2", features = [] }
+ tauri = { version = "2", features = [] }
+ tauri-plugin-opener = "2"
+ serde = { version = "1", features = ["derive"] }
+-serde_json = "1"
+ tokio = { version = "1", features = ["full"] }
+-reqwest = { version = "0.12", features = ["json"] }
+ rust_xlsxwriter = "0.96.0"
+ chrono = "0.4.45"
+ dirs = "6.0.0"
+@@ -30,6 +28,10 @@ regex = "1.13.1"
+ urlencoding = "2.1.3"
+ chromiumoxide_fetcher = "0.9.1"
+ tauri-plugin-process = "2"
++whisper-rs = "0.11"
++symphonia = { version = "0.5.4", features = ["mp3"] }
++reqwest = { version = "0.13.4", features = ["query"] }
++serde_json = "1.0.151"
+ 
+ [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+ tauri-plugin-updater = "2"
+diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+index 8d6b4b1..7f20f59 100644
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -1,5 +1,6 @@
+ // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+ 
++mod audio_solver;
+ mod config;
+ mod email_finder;
+ mod scraper;
+@@ -35,7 +36,7 @@ async fn get_cached_session() -> Result<serde_json::Value, String> {
+         let api_url = config
+             .api_base_url
+             .clone()
+-            .unwrap_or_else(|| "http://localhost:3001".to_string());
++            .unwrap_or_else(|| "http://localhost:3333".to_string());
+         let client = Client::new();
+ 
+         let res = client
+@@ -85,7 +86,7 @@ async fn login(user_id: String) -> Result<Value, String> {
+     let config = AppConfig::load();
+     let api_url = config
+         .api_base_url
+-        .unwrap_or_else(|| "http://localhost:3001".to_string());
++        .unwrap_or_else(|| "http://localhost:3333".to_string());
+ 
+     let client = Client::new();
+     let res = client
+@@ -135,7 +136,7 @@ fn get_api_client() -> (Client, String, Option<String>) {
+     let config = AppConfig::load();
+     let api_url = config
+         .api_base_url
+-        .unwrap_or_else(|| "http://localhost:3001".to_string());
++        .unwrap_or_else(|| "http://localhost:3333".to_string());
+     (Client::new(), api_url, config.user_id)
+ }
+ 
+@@ -524,7 +525,7 @@ async fn start_email_finder(
+     app: AppHandle,
+     state: State<'_, EmailFinderState>,
+     queries: Vec<String>,
+-    excluded_domains: Option<Vec<String>>,
++    excluded_domains: Vec<String>,
+ ) -> Result<(), String> {
+     let (tx, rx) = mpsc::channel(32);
+ 
+@@ -534,11 +535,9 @@ async fn start_email_finder(
+         *tx_lock = Some(tx);
+     }
+ 
+-    let domains = excluded_domains.unwrap_or_default();
+-
+     // Spawn the email finder task in the background
+     tauri::async_runtime::spawn(async move {
+-        if let Err(e) = run_email_finder(app, rx, queries, domains).await {
++        if let Err(e) = run_email_finder(app, rx, queries, excluded_domains).await {
+             eprintln!("Email Finder error: {}", e);
+         }
+     });
+@@ -735,7 +734,7 @@ pub fn run() {
+                     if let Some(user_id) = config.user_id {
+                         let api_url = config
+                             .api_base_url
+-                            .unwrap_or_else(|| "http://localhost:3001".to_string());
++                            .unwrap_or_else(|| "http://localhost:3333".to_string());
+                         
+                         let device_name = std::env::var("COMPUTERNAME")
+                             .or_else(|_| std::env::var("HOSTNAME"))
+@@ -794,6 +793,20 @@ pub fn run() {
+             send_click,
+             download_chromium
+         ])
+-        .run(tauri::generate_context!())
+-        .expect("error while running tauri application");
++        .build(tauri::generate_context!())
++        .expect("error while running tauri application")
++        .run(|_app_handle, event| {
++            if let tauri::RunEvent::ExitRequested { .. } = event {
++                // Kill dangling browser processes matching our profile dir
++                #[cfg(not(target_os = "windows"))]
++                let _ = std::process::Command::new("pkill")
++                    .args(["-f", "lead_scraper_persistent_profile"])
++                    .spawn();
++                    
++                #[cfg(target_os = "windows")]
++                let _ = std::process::Command::new("powershell")
++                    .args(["-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'lead_scraper_persistent_profile' } | Invoke-CimMethod -MethodName Terminate"])
++                    .spawn();
++            }
++        });
+ }
+diff --git a/src-tauri/src/scraper.rs b/src-tauri/src/scraper.rs
+index 58a532f..4d0cb00 100644
+--- a/src-tauri/src/scraper.rs
++++ b/src-tauri/src/scraper.rs
+@@ -310,20 +310,31 @@ pub async fn run_scraper(
+         );
+     };
+ 
+-    emit_log("Initializing Lead Finder Chrome Engine...", "info");
+-
+     let app_config = AppConfig::load();
+-    let timestamp = std::time::SystemTime::now()
+-        .duration_since(std::time::UNIX_EPOCH)
+-        .unwrap()
+-        .as_millis();
+-
+-    let profile_dir = dirs::data_dir()
+-        .unwrap_or_else(|| std::env::temp_dir())
+-        .join("lead_scraper_persistent_profile");
+-    std::fs::create_dir_all(&profile_dir).unwrap();
+-
+-    let mut builder = BrowserConfig::builder()
++    
++    let mut current_query_idx = 0;
++    let mut proxy_offset = 0;
++    let mut total_leads_found = 0;
++    let mut total_pages_scraped: u64 = 0;
++    
++    // Persistent pagination state across browser restarts
++    let mut start = 0;
++    let mut page_num = 1;
++
++    'browser_loop: while current_query_idx < queries.len() {
++        emit_log("Initializing Lead Finder Chrome Engine...", "info");
++
++        let timestamp = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .unwrap()
++            .as_millis();
++
++        let profile_dir = dirs::data_dir()
++            .unwrap_or_else(|| std::env::temp_dir())
++            .join("lead_scraper_persistent_profile");
++        std::fs::create_dir_all(&profile_dir).unwrap();
++
++        let mut builder = BrowserConfig::builder()
+         .arg("--no-sandbox")
+         .arg("--disable-setuid-sandbox")
+         .arg("--disable-dev-shm-usage")
+@@ -340,7 +351,7 @@ pub async fn run_scraper(
+                 "--disable-component-extensions-with-background-pages".to_string(),
+                 "--disable-default-apps".to_string(),
+                 "--disable-extensions".to_string(),
+-                "--disable-features=Translate,BackForwardCache,AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync".to_string(),
++                "--disable-features=Translate,BackForwardCache,AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,IsolateOrigins,site-per-process,CalculateNativeWinOcclusion,CalculateNativeMacOcclusion,CalculateWindowOcclusion".to_string(),
+                 "--disable-hang-monitor".to_string(),
+                 "--disable-ipc-flooding-protection".to_string(),
+                 "--disable-popup-blocking".to_string(),
+@@ -355,27 +366,54 @@ pub async fn run_scraper(
+                 "--disable-blink-features=AutomationControlled".to_string(),
+                 "--hide-scrollbars".to_string(),
+                 "--mute-audio".to_string(),
+-                "--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36".to_string()
++                "--disable-web-security".to_string(), // Allow cross-origin iframe access for CAPTCHA extraction
++                "--disable-site-isolation-trials".to_string(),
++                "--disable-infobars".to_string(),
++                "--hide-crash-restore-window".to_string(),
++            ];
++
++            let uas = [
++                "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
++                "--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
++                "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
++                "--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
++                "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+             ];
++            a.push(uas[(timestamp as usize) % uas.len()].to_string());
+ 
+             if headless {
+                 a.push("--window-position=-10000,-10000".to_string());
+             }
+ 
+-            let proxy_content = std::fs::read_to_string("proxies.txt")
+-                .or_else(|_| std::fs::read_to_string("/Users/admin/Desktop/extension/dummy test/proxies.txt"))
+-                .or_else(|_| {
+-                    if let Some(h) = dirs::home_dir() {
+-                        std::fs::read_to_string(h.join(".lead_scraper").join("proxies.txt"))
+-                    } else {
+-                        Err(std::io::Error::new(std::io::ErrorKind::NotFound, "No home dir"))
++            let mut all_proxies_str = String::new();
++            let base_paths = [
++                "/Users/admin/Desktop/extension/dummy test",
++                ".",
++            ];
++            let file_names = ["proxies.txt", "proxi1.txt", "proxi2.txt", "proxi3.txt", "proxi4.txt"];
++            
++            for path in base_paths.iter() {
++                for file_name in file_names.iter() {
++                    let full_path = std::path::Path::new(path).join(file_name);
++                    if let Ok(content) = std::fs::read_to_string(full_path) {
++                        all_proxies_str.push_str(&content);
++                        all_proxies_str.push_str("\n");
++                    }
++                }
++            }
++            
++            if all_proxies_str.trim().is_empty() {
++                if let Some(h) = dirs::home_dir() {
++                    if let Ok(content) = std::fs::read_to_string(h.join(".lead_scraper").join("proxies.txt")) {
++                        all_proxies_str.push_str(&content);
+                     }
+-                });
++                }
++            }
+ 
+-            if let Ok(proxies_str) = proxy_content {
+-                let proxies: Vec<&str> = proxies_str.lines().filter(|l| !l.trim().is_empty() && !l.starts_with("#")).collect();
++            if !all_proxies_str.is_empty() {
++                let proxies: Vec<&str> = all_proxies_str.lines().filter(|l| !l.trim().is_empty() && !l.starts_with("#")).collect();
+                 if !proxies.is_empty() {
+-                    let now = timestamp as usize;
++                    let now = timestamp as usize + proxy_offset;
+                     let proxy_line = proxies[now % proxies.len()];
+                     let parts: Vec<&str> = proxy_line.split(':').collect();
+                     if parts.len() == 4 {
+@@ -400,11 +438,11 @@ pub async fn run_scraper(
+         builder = builder.chrome_executable(path);
+     }
+ 
+-    let builder = builder.with_head();
++    let builder = builder.with_head().disable_default_args();
+ 
+     let config = builder.build().map_err(|e| ScraperError::from(e))?;
+ 
+-    let (browser, mut handler) = match Browser::launch(config).await {
++    let (mut browser, mut handler) = match Browser::launch(config).await {
+         Ok(b) => b,
+         Err(e) => {
+             return Err(ScraperError::from(format!(
+@@ -429,14 +467,98 @@ pub async fn run_scraper(
+         .await
+         .map_err(|e| ScraperError::from(format!("Failed to open page: {}", e)))?;
+ 
+-    // Inject bot evasion scripts before navigating to prevent infinite CAPTCHAs
+-    let evasion_script = r#"
+-        Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+-        window.navigator.chrome = { runtime: {} };
+-        Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
+-        Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
+-    "#;
+-    let _ = page.evaluate_on_new_document(evasion_script).await;
++    // Dynamically randomize WebGL based on timestamp so each proxy gets a different hardware profile
++    let hw_concurrency = [4, 8, 12, 16][(timestamp as usize) % 4];
++    let device_mem = [4, 8, 16, 32][(timestamp as usize) % 4];
++    
++    // Rotate GPU vendors to avoid WebGL static fingerprinting
++    let webgl_vendors = [
++        ("Google Inc. (NVIDIA)", "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)"),
++        ("Google Inc. (Intel)", "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"),
++        ("Google Inc. (AMD)", "ANGLE (AMD, AMD Radeon RX 6700 XT Direct3D11 vs_5_0 ps_5_0, D3D11)"),
++        ("Google Inc. (Apple)", "ANGLE (Apple, Apple M1 Pro, OpenGL 4.1)"),
++    ];
++    let gpu = webgl_vendors[(timestamp as usize) % webgl_vendors.len()];
++
++    let evasion_script = format!(r#"
++        // 1. Webdriver & Chrome runtime spoofing
++        Object.defineProperty(navigator, 'webdriver', {{ get: () => undefined }});
++        window.chrome = {{ runtime: {{}}, loadTimes: function(){{}}, csi: function(){{}}, app: {{}} }};
++        
++        // 2. Languages & Plugins
++        Object.defineProperty(navigator, 'languages', {{ get: () => ['en-US', 'en'] }});
++        
++        // 3. True Canvas Spoofing (Add microscopic invisible random noise to image data)
++        const originalToDataURL = HTMLCanvasElement.prototype.toDataURL;
++        HTMLCanvasElement.prototype.toDataURL = function() {{
++            const context = this.getContext('2d');
++            if (context) {{
++                const width = this.width;
++                const height = this.height;
++                const shift = {{
++                    r: Math.floor(Math.random() * 10) - 5,
++                    g: Math.floor(Math.random() * 10) - 5,
++                    b: Math.floor(Math.random() * 10) - 5
++                }};
++                context.fillStyle = `rgba(${{shift.r}},${{shift.g}},${{shift.b}},0.001)`;
++                context.fillRect(0, 0, width, height);
++            }}
++            return originalToDataURL.apply(this, arguments);
++        }};
++
++        // 4. Dynamic WebGL Spoofing
++        const getParameter = WebGLRenderingContext.prototype.getParameter;
++        WebGLRenderingContext.prototype.getParameter = function(parameter) {{
++            if (parameter === 37445) return '{0}';
++            if (parameter === 37446) return '{1}';
++            return getParameter.apply(this, arguments);
++        }};
++        
++        // 5. AudioContext Spoofing
++        if (window.OfflineAudioContext) {{
++            const originalGetChannelData = AudioBuffer.prototype.getChannelData;
++            AudioBuffer.prototype.getChannelData = function(channel) {{
++                const results = originalGetChannelData.apply(this, arguments);
++                for (let i = 0; i < results.length; i += 100) {{
++                    results[i] = results[i] + (Math.random() * 0.0000001);
++                }}
++                return results;
++            }};
++        }}
++
++        // 6. ChromeDriver fingerprint deletion
++        try {{
++            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
++            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
++            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
++        }} catch(e) {{}}
++
++        // 7. Permissions API override
++        if (navigator.permissions && navigator.permissions.query) {{
++            const originalQuery = navigator.permissions.query;
++            navigator.permissions.query = (parameters) => (
++                parameters.name === 'notifications'
++                    ? Promise.resolve({{ state: Notification.permission }})
++                    : originalQuery(parameters)
++            );
++        }}
++
++        // 8. Battery API spoofing
++        Object.defineProperty(navigator, 'getBattery', {{
++            get: () => () => Promise.resolve({{
++                charging: true, chargingTime: 0,
++                dischargingTime: Infinity, level: 1,
++            }}),
++        }});
++
++        // 9. Hardware concurrency & device memory (Randomized)
++        Object.defineProperty(navigator, 'hardwareConcurrency', {{ get: () => {2} }});
++        Object.defineProperty(navigator, 'deviceMemory', {{ get: () => {3} }});
++
++        // 10. Vendor override
++        Object.defineProperty(navigator, 'vendor', {{ get: () => 'Google Inc.' }});
++    "#, gpu.0, gpu.1, hw_concurrency, device_mem);
++    let _ = page.evaluate_on_new_document(evasion_script.as_str()).await;
+ 
+     // Now safely navigate to Google
+     let _ = page
+@@ -491,23 +613,21 @@ pub async fn run_scraper(
+         }
+     });
+ 
+-    let mut total_leads_found = 0;
+-
+-    for (idx, query) in queries.iter().enumerate() {
++    while current_query_idx < queries.len() {
++        let idx = current_query_idx;
++        let query = &queries[idx];
+         emit_progress(idx + 1, queries.len(), total_leads_found);
+         emit_log(
+             &format!("Processing query {}/{} : {}", idx + 1, queries.len(), query),
+             "info",
+         );
+ 
+-        let mut start = 0;
+-        let mut page_num = 1;
+-
+         loop {
+             // Check for pause/stop signals
+             match rx.try_recv() {
+                 Ok(ScraperCommand::Stop) => {
+                     emit_log("Scraper stopped by user.", "warn");
++                    let _ = browser.close().await;
+                     handler_task.abort();
+                     frame_task.abort();
+                     return Ok(());
+@@ -522,6 +642,7 @@ pub async fn run_scraper(
+                             }
+                             ScraperCommand::Stop => {
+                                 emit_log("Scraper stopped.", "warn");
++                                let _ = browser.close().await;
+                                 handler_task.abort();
+                                 frame_task.abort();
+                                 return Ok(());
+@@ -540,30 +661,100 @@ pub async fn run_scraper(
+             );
+             emit_log(&format!("Navigating to page {}...", page_num), "info");
+ 
+-            if let Err(e) = page.goto(&search_url).await {
+-                emit_log(&format!("Navigation error: {}. Retrying...", e), "error");
+-                tokio::time::sleep(Duration::from_secs(2)).await;
+-                continue;
++            let mut goto_success = false;
++            for _ in 0..3 {
++                if let Err(e) = page.goto(&search_url).await {
++                    emit_log(&format!("Navigation error: {}. Retrying...", e), "error");
++                    tokio::time::sleep(Duration::from_secs(2)).await;
++                } else {
++                    goto_success = true;
++                    break;
++                }
++            }
++
++            if !goto_success {
++                emit_log("Failed to navigate 3 times. Rotating proxy and restarting browser...", "error");
++                frame_task.abort();
++                handler_task.abort();
++                {
++                    let state = app.state::<ScraperState>();
++                    let mut p_lock = state.page.lock().await;
++                    *p_lock = None;
++                }
++                proxy_offset += 1;
++                continue 'browser_loop;
+             }
+ 
+             if let Err(e) = page.wait_for_navigation().await {
+                 emit_log(
+-                    &format!(
+-                        "Wait for navigation timed out (safe to ignore if page loaded): {}",
+-                        e
+-                    ),
++                    &format!("Wait for navigation timed out (safe to ignore if page loaded): {}", e),
+                     "warn",
+                 );
+             }
+ 
+-            // HUMAN BEHAVIOR EVASION: Randomly scroll down the page slowly to mimic reading
++            let is_hard_block = page.evaluate("document.body.innerText.includes('Our systems have detected unusual traffic') && document.querySelector('form#captcha-form') === null").await
++                .ok()
++                .and_then(|r| r.value().and_then(|v| v.as_bool()))
++                .unwrap_or(false);
++
++            if is_hard_block {
++                emit_log("Google Hard Block (IP ban) detected. Rotating proxy and restarting browser...", "error");
++                let _ = browser.close().await;
++                frame_task.abort();
++                handler_task.abort();
++                {
++                    let state = app.state::<ScraperState>();
++                    let mut p_lock = state.page.lock().await;
++                    *p_lock = None;
++                }
++                proxy_offset += 1;
++                continue 'browser_loop;
++            }
++
++            use chromiumoxide::cdp::browser_protocol::input::{
++    DispatchMouseEventParams, DispatchMouseEventType, MouseButton, SetIgnoreInputEventsParams,
++};
++            
++            // Lock inputs so the user cannot click while scraping
++            let ignore_input = SetIgnoreInputEventsParams::builder().ignore(true).build().unwrap();
++            let _ = page.execute(ignore_input).await;
++
++            // HUMAN BEHAVIOR EVASION: Randomly scroll down the page and move mouse to mimic reading
+             let scroll_script = r#"
+                 (async () => {
++                    // Simulate curved mouse movements
++                    const drawMousePath = () => {
++                        let x = Math.random() * window.innerWidth;
++                        let y = Math.random() * window.innerHeight;
++                        const steps = 10 + Math.floor(Math.random() * 10);
++                        
++                        for(let i = 0; i < steps; i++) {
++                            setTimeout(() => {
++                                // Add slight curve/noise to movement
++                                x += (Math.random() - 0.5) * 50;
++                                y += (Math.random() - 0.5) * 50;
++                                
++                                // Dispatch mouse event
++                                const event = new MouseEvent('mousemove', {
++                                    view: window,
++                                    bubbles: true,
++                                    cancelable: true,
++                                    clientX: x,
++                                    clientY: y
++                                });
++                                document.dispatchEvent(event);
++                            }, i * 50);
++                        }
++                    };
++                
+                     let totalHeight = 0;
+                     let distance = 100 + Math.random() * 50;
+                     let timer = setInterval(() => {
+                         window.scrollBy(0, distance);
+                         totalHeight += distance;
++                        
++                        if (Math.random() > 0.7) drawMousePath();
++                        
+                         if(totalHeight >= document.body.scrollHeight / 2 || totalHeight > 3000){
+                             clearInterval(timer);
+                         }
+@@ -572,43 +763,522 @@ pub async fn run_scraper(
+             "#;
+             let _ = page.evaluate(scroll_script).await;
+ 
+-            // Wait while scrolling happens
+-            let now = std::time::SystemTime::now()
++            // Smart human-like pacing: vary delays based on how many pages we've scraped
++            total_pages_scraped += 1;
++            let rand_seed = std::time::SystemTime::now()
+                 .duration_since(std::time::UNIX_EPOCH)
+                 .unwrap()
+                 .as_millis() as u64;
+-            let read_delay = 2000 + (now % 3000); // 2-5 seconds
+-            tokio::time::sleep(Duration::from_millis(read_delay)).await;
++            let base_delay = 3000 + (rand_seed % 4000); // 3-7 seconds base "reading" delay
++            tokio::time::sleep(Duration::from_millis(base_delay)).await;
++
++            // Every 5 pages: take a longer "reading break" (15-30s)
++            if total_pages_scraped % 5 == 0 && total_pages_scraped > 0 {
++                let break_secs = 15 + (rand_seed % 16); // 15-30 seconds
++                emit_log(&format!("Reading break ({:.0}s) to mimic human pacing...", break_secs), "info");
++                tokio::time::sleep(Duration::from_secs(break_secs)).await;
++            }
++            // Every 15 pages: take a "coffee break" (60-120s)
++            if total_pages_scraped % 15 == 0 && total_pages_scraped > 0 {
++                let break_secs = 60 + (rand_seed % 61); // 60-120 seconds
++                emit_log(&format!("Coffee break ({:.0}s) to avoid detection...", break_secs), "info");
++                tokio::time::sleep(Duration::from_secs(break_secs)).await;
++            }
++            // Every 50 pages: take a "session break" (5-10 min)
++            if total_pages_scraped % 50 == 0 && total_pages_scraped > 0 {
++                let break_secs = 300 + (rand_seed % 301); // 5-10 minutes
++                emit_log(&format!("Session break ({:.0}s) to reset Google's rate counter...", break_secs / 60), "info");
++                tokio::time::sleep(Duration::from_secs(break_secs)).await;
++            }
+ 
+             // Continuous CAPTCHA check loop (handles multiple consecutive CAPTCHAs)
+             loop {
+-                if page.find_element("form#captcha-form").await.is_ok() {
++                // Check for Google's /sorry CAPTCHA page OR embedded captcha-form
++                let is_sorry_page = if let Ok(url_val) = page.evaluate("window.location.href").await {
++                    url_val.value()
++                        .and_then(|v| v.as_str().map(|s| s.contains("/sorry")))
++                        .unwrap_or(false)
++                } else {
++                    false
++                };
++
++                let has_captcha_form = page.find_element("form#captcha-form").await.is_ok();
++
++                if is_sorry_page || has_captcha_form {
+                     emit_log(
+-                        "CAPTCHA detected! Please solve it in the canvas view.",
+-                        "error",
++                        "CAPTCHA detected! Attempting auto-dismiss...",
++                        "warn",
+                     );
+-                    let _ = app.emit("captcha_detected", ());
+-
+-                    loop {
+-                        tokio::select! {
+-                            _ = tokio::time::sleep(Duration::from_secs(3)) => {
+-                                if page.find_element("form#captcha-form").await.is_err() {
+-                                    emit_log("CAPTCHA submitted. Waiting for next page to load...", "success");
+-                                    // Wait for the actual search results page (or a second CAPTCHA) to load
+-                                    tokio::time::sleep(Duration::from_secs(5)).await;
+-                                    break;
++
++
++                    tokio::time::sleep(Duration::from_millis(500)).await;
++
++                    // ── SETUP BROWSER CONSOLE LOGGING ──
++                    if let Ok(mut console_events) = page.event_listener::<chromiumoxide::cdp::js_protocol::runtime::EventConsoleApiCalled>().await {
++                        tokio::spawn(async move {
++                            use futures::StreamExt;
++                            while let Some(ev) = console_events.next().await {
++                                if matches!(ev.r#type, chromiumoxide::cdp::js_protocol::runtime::ConsoleApiCalledType::Error) {
++                                    println!("[BROWSER CONSOLE ERROR] {:?}", ev.args);
+                                 }
+                             }
+-                            cmd_opt = rx.recv() => {
+-                                if let Some(ScraperCommand::Stop) = cmd_opt {
+-                                    emit_log("Scraper stopped.", "warn");
+-                                    handler_task.abort();
+-                                    frame_task.abort();
+-                                    return Ok(());
++                        });
++                    }
++
++                    // ── PHASE 2: NATIVE CDP IFRAME CLICK (DOM.getContentQuads) ──
++                    emit_log("Searching for reCAPTCHA checkbox using CDP Node resolution...", "info");
++                    
++                    let mut click_result = "no_recaptcha_found".to_string();
++                    
++                    if let Ok(iframe_el) = page.find_element("iframe[name^=\"a-\"], iframe[src*=\"recaptcha/api2/anchor\"]").await {
++                        emit_log("Found checkbox iframe. Resolving content document...", "info");
++                        
++                        if let Ok(desc) = iframe_el.description().await {
++                            if let Some(content_doc) = desc.content_document {
++                                // Find the checkbox natively inside the iframe's DOM
++                                let query = chromiumoxide::cdp::browser_protocol::dom::QuerySelectorParams::builder()
++                                    .node_id(content_doc.node_id)
++                                    .selector("#recaptcha-anchor")
++                                    .build()
++                                    .unwrap();
++                                
++                                if let Ok(res) = page.execute(query).await {
++                                    let checkbox_node_id = res.result.node_id;
++                                    
++                                    // Get its absolute position on the main screen!
++                                    let quads = chromiumoxide::cdp::browser_protocol::dom::GetContentQuadsParams::builder()
++                                        .node_id(checkbox_node_id)
++                                        .build();
++                                        
++                                    if let Ok(quads_res) = page.execute(quads).await {
++                                        if !quads_res.result.quads.is_empty() {
++                                            let q = quads_res.result.quads[0].inner();
++                                            if q.len() == 8 {
++                                                let x = (q[0] + q[2] + q[4] + q[6]) / 4.0;
++                                                let y = (q[1] + q[3] + q[5] + q[7]) / 4.0;
++                                                
++                                                emit_log(&format!("Native Checkbox coordinate resolved: ({}, {}). Waiting for CAPTCHA scripts to initialize...", x, y), "info");
++                                                tokio::time::sleep(Duration::from_millis(2500)).await;
++                                                
++                                                let pt = chromiumoxide::layout::Point::new(x, y);
++                                                let _ = page.move_mouse(pt.clone()).await;
++                                                tokio::time::sleep(Duration::from_millis(50)).await;
++                                                let _ = page.click(pt).await;
++
++                                                // Fallback: V8 Native Click
++                                                let resolve = chromiumoxide::cdp::browser_protocol::dom::ResolveNodeParams::builder()
++                                                    .node_id(checkbox_node_id)
++                                                    .build();
++                                                if let Ok(res) = page.execute(resolve).await {
++                                                    if let Some(obj_id) = res.result.object.object_id {
++                                                        let call = chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams::builder()
++                                                            .object_id(obj_id)
++                                                            .function_declaration("function() { this.click(); }")
++                                                            .build()
++                                                            .unwrap();
++                                                        let _ = page.execute(call).await;
++                                                        emit_log("Executed V8 native .click() fallback on checkbox", "info");
++                                                    }
++                                                }
++                                                
++                                                click_result = "clicked_iframe".to_string();
++                                            }
++                                        }
++                                    }
++                                }
++                            }
++                        }
++                    }
++
++                    emit_log(&format!("Auto-dismiss attempt result: {}", click_result), "info");
++                    
++                    tokio::time::sleep(Duration::from_secs(4)).await; // Wait to see if it solves immediately
++
++                    // Check if CAPTCHA is solved or if it triggered the Audio/Image challenge
++                    let challenge_script = r#"
++                        (document.querySelector('iframe[name^="c-"]') !== null) || 
++                        (document.body.innerHTML.includes('rc-imageselect-desc'))
++                    "#;
++                    let is_challenge = page.evaluate(challenge_script).await
++                        .ok()
++                        .and_then(|r| r.value().and_then(|v| v.as_bool()))
++                        .unwrap_or(false);
++
++                    if !is_challenge && click_result == "clicked_iframe" {
++                        emit_log("CAPTCHA auto-dismissed successfully!", "success");
++                        break;
++                    }
++
++                    // ── PHASE 3: AUDIO SOLVER ATTEMPT (NATIVE CDP) ──
++                    emit_log("Auto-dismiss failed. Attempting Audio CAPTCHA solve...", "warn");
++                    
++                    if let Ok(challenge_iframe) = page.find_element("iframe[name^=\"c-\"], iframe[src*=\"recaptcha/api2/bframe\"]").await {
++                        if let Ok(desc) = challenge_iframe.description().await {
++                            if let Some(content_doc) = desc.content_document {
++                                let query = chromiumoxide::cdp::browser_protocol::dom::QuerySelectorParams::builder()
++                                    .node_id(content_doc.node_id)
++                                    .selector("button#recaptcha-audio-button, div.rc-button-audio, button[title*=\"audio\" i]")
++                                    .build()
++                                    .unwrap();
++                                    
++                                if let Ok(res) = page.execute(query).await {
++                                    let audio_btn_node_id = res.result.node_id;
++                                    
++                                    let quads = chromiumoxide::cdp::browser_protocol::dom::GetContentQuadsParams::builder()
++                                        .node_id(audio_btn_node_id)
++                                        .build();
++                                        
++                                    if let Ok(quads_res) = page.execute(quads).await {
++                                        if !quads_res.result.quads.is_empty() {
++                                            let q = quads_res.result.quads[0].inner();
++                                            if q.len() == 8 {
++                                                let x = (q[0] + q[2] + q[4] + q[6]) / 4.0;
++                                                let y = (q[1] + q[3] + q[5] + q[7]) / 4.0;
++                                                
++                                                emit_log(&format!("Native Audio Button coordinate resolved: ({}, {}). Waiting before click...", x, y), "info");
++                                                tokio::time::sleep(Duration::from_millis(2000)).await;
++                                                
++                                                let pt = chromiumoxide::layout::Point::new(x, y);
++                                                let _ = page.move_mouse(pt.clone()).await;
++                                                tokio::time::sleep(Duration::from_millis(50)).await;
++                                                let _ = page.click(pt).await;
++
++                                                // Fallback: V8 Native Click
++                                                let resolve = chromiumoxide::cdp::browser_protocol::dom::ResolveNodeParams::builder()
++                                                    .node_id(audio_btn_node_id)
++                                                    .build();
++                                                if let Ok(res) = page.execute(resolve).await {
++                                                    if let Some(obj_id) = res.result.object.object_id {
++                                                        let call = chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams::builder()
++                                                            .object_id(obj_id)
++                                                            .function_declaration("function() { this.click(); }")
++                                                            .build()
++                                                            .unwrap();
++                                                        let _ = page.execute(call).await;
++                                                        emit_log("Executed V8 native .click() fallback on audio button", "info");
++                                                    }
++                                                }
++                                            }
++                                        }
++                                    }
++                                }
++                            }
++                        }
++                    }
++                    tokio::time::sleep(Duration::from_secs(3)).await;
++
++                    let mut audio_solved = false;
++                    for attempt in 1..=3 {
++                        emit_log(&format!("--- Audio Solve Attempt {}/3 ---", attempt), "info");
++
++                        // Extract the audio source URL
++                        let extract_audio_url_script = r#"
++                            (async () => {
++                                const challengeIframes = document.querySelectorAll('iframe[name^="c-"], iframe[src*="recaptcha/api2/bframe"]');
++                                if (challengeIframes.length > 0) {
++                                    try {
++                                        const doc = challengeIframes[0].contentDocument || challengeIframes[0].contentWindow.document;
++                                        const audioTag = doc.querySelector('audio');
++                                        if (audioTag && audioTag.src) return audioTag.src;
++                                        
++                                        const dlLink = doc.querySelector('.rc-audiochallenge-tdownload-link');
++                                        if (dlLink && dlLink.href) return dlLink.href;
++                                    } catch (e) {
++                                        console.error("Iframe access blocked:", e);
++                                    }
++                                }
++                                
++                                // Fallback: check top-level document just in case it's exposed
++                                const topAudioTag = document.querySelector('audio');
++                                if (topAudioTag && topAudioTag.src) return topAudioTag.src;
++                                const topDlLink = document.querySelector('.rc-audiochallenge-tdownload-link');
++                                if (topDlLink && topDlLink.href) return topDlLink.href;
++                                
++                                return 'not_found';
++                            })()
++                        "#;
++                        
++                        let audio_url_result = page.evaluate(extract_audio_url_script).await;
++
++                        if let Ok(val) = audio_url_result {
++                            if let Some(url) = val.value().and_then(|v| v.as_str()) {
++                                if url.starts_with("http") && !url.contains("not_found") {
++                                    emit_log("Audio URL found! Downloading and transcribing...", "info");
++                                    
++                                    match crate::audio_solver::solve_audio_challenge(url).await {
++                                        Ok(transcription) => {
++                                            emit_log(&format!("Transcription complete: {}", transcription), "success");
++                                            
++                                            // ── PHASE 5: INJECT AUDIO TEXT NATIVELY VIA CDP ──
++                                            if let Ok(challenge_iframe) = page.find_element("iframe[name^=\"c-\"], iframe[src*=\"recaptcha/api2/bframe\"]").await {
++                                                if let Ok(desc) = challenge_iframe.description().await {
++                                                    if let Some(content_doc) = desc.content_document {
++                                                        
++                                                        // 1. Find the input box inside the iframe
++                                                        let input_query = chromiumoxide::cdp::browser_protocol::dom::QuerySelectorParams::builder()
++                                                            .node_id(content_doc.node_id)
++                                                            .selector("#audio-response")
++                                                            .build()
++                                                            .unwrap();
++                                                            
++                                                        if let Ok(res) = page.execute(input_query).await {
++                                                            let input_node_id = res.result.node_id;
++                                                            
++                                                            // 2. Focus the input box natively by clicking it
++                                                            let quads = chromiumoxide::cdp::browser_protocol::dom::GetContentQuadsParams::builder()
++                                                                .node_id(input_node_id)
++                                                                .build();
++                                                            if let Ok(quads_res) = page.execute(quads).await {
++                                                                if !quads_res.result.quads.is_empty() {
++                                                                    let q = quads_res.result.quads[0].inner();
++                                                                    let x = (q[0] + q[2] + q[4] + q[6]) / 4.0;
++                                                                    let y = (q[1] + q[3] + q[5] + q[7]) / 4.0;
++                                                                    let pt = chromiumoxide::layout::Point::new(x, y);
++                                                                    let _ = page.move_mouse(pt.clone()).await;
++                                                                    tokio::time::sleep(Duration::from_millis(50)).await;
++                                                                    let _ = page.click(pt).await;
++                                                                    emit_log("Natively clicked #audio-response to focus it", "info");
++                                                                }
++                                                            }
++
++                                                            let focus_cmd = chromiumoxide::cdp::browser_protocol::dom::FocusParams::builder()
++                                                                .node_id(input_node_id)
++                                                                .build();
++                                                            let _ = page.execute(focus_cmd).await;
++                                                            tokio::time::sleep(Duration::from_millis(200)).await;
++                                                            
++                                                            // 3. Type the text using native Keyboard events
++                                                            for ch in transcription.chars() {
++                                                                let ch_str = ch.to_string();
++                                                                let char_event = chromiumoxide::cdp::browser_protocol::input::DispatchKeyEventParams::builder()
++                                                                    .r#type(chromiumoxide::cdp::browser_protocol::input::DispatchKeyEventType::Char)
++                                                                    .text(ch_str.clone())
++                                                                    .unmodified_text(ch_str)
++                                                                    .build()
++                                                                    .unwrap();
++                                                                let _ = page.execute(char_event).await;
++                                                                tokio::time::sleep(Duration::from_millis(30)).await; // Human typing delay
++                                                            }
++                                                            
++                                                            // 3.5 Fallback: Native CDP SetNodeValue
++                                                            let set_value = chromiumoxide::cdp::browser_protocol::dom::SetNodeValueParams::builder()
++                                                                .node_id(input_node_id)
++                                                                .value(transcription.clone())
++                                                                .build()
++                                                                .unwrap();
++                                                            match page.execute(set_value).await {
++                                                                Ok(_) => emit_log("Executed SetNodeValue fallback", "info"),
++                                                                Err(e) => emit_log(&format!("SetNodeValue failed: {:?}", e), "warn"),
++                                                            }
++                                                            
++                                                            // 3.6 Fallback: Native CDP SetAttributeValue
++                                                            let set_attr = chromiumoxide::cdp::browser_protocol::dom::SetAttributeValueParams::builder()
++                                                                .node_id(input_node_id)
++                                                                .name("value")
++                                                                .value(transcription.clone())
++                                                                .build()
++                                                                .unwrap();
++                                                            let _ = page.execute(set_attr).await;
++
++                                                            // 3.7 Fallback: Native CDP InsertText
++                                                            let insert_text = chromiumoxide::cdp::browser_protocol::input::InsertTextParams::builder()
++                                                                .text(transcription.clone())
++                                                                .build()
++                                                                .unwrap();
++                                                            let _ = page.execute(insert_text).await;
++                                                            
++                                                            tokio::time::sleep(Duration::from_millis(300)).await;
++
++                                                            // V8 Native fallback for input value
++                                                            let resolve = chromiumoxide::cdp::browser_protocol::dom::ResolveNodeParams::builder()
++                                                                .node_id(input_node_id)
++                                                                .build();
++                                                            match page.execute(resolve).await {
++                                                                Ok(res) => {
++                                                                    if let Some(obj_id) = res.result.object.object_id {
++                                                                        let call = chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams::builder()
++                                                                            .object_id(obj_id)
++                                                                            .function_declaration(&format!("function() {{ this.value = \"{}\"; this.dispatchEvent(new Event('input', {{ bubbles: true }})); this.dispatchEvent(new Event('change', {{ bubbles: true }})); return 'success'; }}", transcription.replace("\"", "\\\"")))
++                                                                            .build()
++                                                                            .unwrap();
++                                                                        match page.execute(call).await {
++                                                                            Ok(call_res) => {
++                                                                                emit_log(&format!("Executed V8 fallback to set #audio-response value. Result: {:?}", call_res.result), "info");
++                                                                            }
++                                                                            Err(e) => {
++                                                                                emit_log(&format!("V8 fallback execution error: {:?}", e), "error");
++                                                                            }
++                                                                        }
++                                                                    } else {
++                                                                        emit_log("V8 fallback ResolveNode returned no object_id", "warn");
++                                                                    }
++                                                                }
++                                                                Err(e) => {
++                                                                    emit_log(&format!("V8 fallback ResolveNode error: {:?}", e), "error");
++                                                                }
++                                                            }
++                                                            
++                                                            // 4. Send Enter to verify
++                                                            let enter_down = chromiumoxide::cdp::browser_protocol::input::DispatchKeyEventParams::builder()
++                                                                .r#type(chromiumoxide::cdp::browser_protocol::input::DispatchKeyEventType::KeyDown)
++                                                                .key("Enter")
++                                                                .text("\r")
++                                                                .unmodified_text("\r")
++                                                                .build()
++                                                                .unwrap();
++                                                            let enter_up = chromiumoxide::cdp::browser_protocol::input::DispatchKeyEventParams::builder()
++                                                                .r#type(chromiumoxide::cdp::browser_protocol::input::DispatchKeyEventType::KeyUp)
++                                                                .key("Enter")
++                                                                .build()
++                                                                .unwrap();
++                                                                
++                                                            let _ = page.execute(enter_down).await;
++                                                            let _ = page.execute(enter_up).await;
++
++                                                            // 5. Find verify button and click it natively as a fallback
++                                                            let verify_query = chromiumoxide::cdp::browser_protocol::dom::QuerySelectorParams::builder()
++                                                                .node_id(content_doc.node_id)
++                                                                .selector("#recaptcha-verify-button")
++                                                                .build()
++                                                                .unwrap();
++                                                            if let Ok(v_res) = page.execute(verify_query).await {
++                                                                let verify_btn_node_id = v_res.result.node_id;
++                                                                let quads = chromiumoxide::cdp::browser_protocol::dom::GetContentQuadsParams::builder()
++                                                                    .node_id(verify_btn_node_id)
++                                                                    .build();
++                                                                if let Ok(quads_res) = page.execute(quads).await {
++                                                                    if !quads_res.result.quads.is_empty() {
++                                                                        let q = quads_res.result.quads[0].inner();
++                                                                        let x = (q[0] + q[2] + q[4] + q[6]) / 4.0;
++                                                                        let y = (q[1] + q[3] + q[5] + q[7]) / 4.0;
++                                                                        let pt = chromiumoxide::layout::Point::new(x, y);
++                                                                        let _ = page.move_mouse(pt.clone()).await;
++                                                                        tokio::time::sleep(Duration::from_millis(50)).await;
++                                                                        let _ = page.click(pt).await;
++                                                                    }
++                                                                }
++                                                                // Fallback: V8 Native Click verify
++                                                                let resolve = chromiumoxide::cdp::browser_protocol::dom::ResolveNodeParams::builder()
++                                                                    .node_id(verify_btn_node_id)
++                                                                    .build();
++                                                                match page.execute(resolve).await {
++                                                                    Ok(res) => {
++                                                                        if let Some(obj_id) = res.result.object.object_id {
++                                                                            let call = chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams::builder()
++                                                                                .object_id(obj_id)
++                                                                                .function_declaration("function() { this.click(); return 'success'; }")
++                                                                                .build()
++                                                                                .unwrap();
++                                                                            match page.execute(call).await {
++                                                                                Ok(call_res) => {
++                                                                                    emit_log(&format!("Executed V8 fallback click on verify button. Result: {:?}", call_res.result), "info");
++                                                                                }
++                                                                                Err(e) => {
++                                                                                    emit_log(&format!("V8 fallback click execution error: {:?}", e), "error");
++                                                                                }
++                                                                            }
++                                                                        } else {
++                                                                            emit_log("V8 fallback ResolveNode for verify returned no object_id", "warn");
++                                                                        }
++                                                                    }
++                                                                    Err(e) => {
++                                                                        emit_log(&format!("V8 fallback ResolveNode for verify error: {:?}", e), "error");
++                                                                    }
++                                                                }
++                                                            }
++                                                            
++                                                            emit_log("Native typing and submit complete.", "success");
++                                                        } else {
++                                                            emit_log("Could not resolve #audio-response input natively", "error");
++                                                        }
++                                                    }
++                                                }
++                                            }
++                                        },
++                                        Err(e) => {
++                                            emit_log(&format!("Audio solve failed: {:?}", e), "error");
++                                        }
++                                    }
++                                } else {
++                                    emit_log("Could not extract audio URL (Cross-Origin restricted).", "warn");
++                                }
++                            }
++                        }
++
++                        // Wait for Google's verification request to finish
++                        tokio::time::sleep(Duration::from_secs(4)).await;
++
++                        // Check if audio solved it by seeing if CAPTCHA is still on page
++                        let still_captcha = if let Ok(url_val) = page.evaluate("window.location.href").await {
++                            let url = url_val.value()
++                                .and_then(|v| v.as_str().map(String::from))
++                                .unwrap_or_default();
++                            url.contains("/sorry") || page.find_element("form#captcha-form").await.is_ok()
++                        } else {
++                            true
++                        };
++
++                        if !still_captcha {
++                            emit_log("CAPTCHA solved via Audio!", "success");
++                            tokio::time::sleep(Duration::from_secs(3)).await;
++                            audio_solved = true;
++                            break;
++                        } else {
++                            // If still captcha, try to click the reload button for a new challenge
++                            if attempt < 3 {
++                                emit_log("Audio challenge rejected. Clicking reload button for a new challenge...", "warn");
++                                if let Ok(challenge_iframe) = page.find_element("iframe[name^=\"c-\"], iframe[src*=\"recaptcha/api2/bframe\"]").await {
++                                    if let Ok(desc) = challenge_iframe.description().await {
++                                        if let Some(content_doc) = desc.content_document {
++                                            let reload_query = chromiumoxide::cdp::browser_protocol::dom::QuerySelectorParams::builder()
++                                                .node_id(content_doc.node_id)
++                                                .selector("#recaptcha-reload-button")
++                                                .build()
++                                                .unwrap();
++                                            if let Ok(r_res) = page.execute(reload_query).await {
++                                                let resolve = chromiumoxide::cdp::browser_protocol::dom::ResolveNodeParams::builder()
++                                                    .node_id(r_res.result.node_id)
++                                                    .build();
++                                                if let Ok(res) = page.execute(resolve).await {
++                                                    if let Some(obj_id) = res.result.object.object_id {
++                                                        let call = chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams::builder()
++                                                            .object_id(obj_id)
++                                                            .function_declaration("function() { this.click(); }")
++                                                            .build()
++                                                            .unwrap();
++                                                        let _ = page.execute(call).await;
++                                                    }
++                                                }
++                                            }
++                                        }
++                                    }
+                                 }
++                                // Give it time to load the new audio challenge
++                                tokio::time::sleep(Duration::from_secs(3)).await;
+                             }
+                         }
+                     }
++
++                    if audio_solved {
++                        break;
++                    }
++
++                    // ── FALLBACK: PROXY ROTATION ──
++                    emit_log(
++                        "Audio solver failed or CAPTCHA is stuck. Treating as hard block. Rotating proxy...",
++                        "error",
++                    );
++                    
++                    let _ = browser.close().await;
++                    frame_task.abort();
++                    handler_task.abort();
++                    {
++                        let state = app.state::<ScraperState>();
++                        let mut p_lock = state.page.lock().await;
++                        *p_lock = None;
++                    }
++                    proxy_offset += 1;
++                    continue 'browser_loop;
+                 } else {
+                     // No CAPTCHA detected, safe to proceed with extraction!
+                     break;
+@@ -752,11 +1422,30 @@ pub async fn run_scraper(
+                             }
+                         }
+                     } else {
+-                        emit_log(
+-                            "No leads extracted on this page. Reached end of results.",
+-                            "warn",
+-                        );
+-                        break;
++                        let is_end = page.evaluate("document.body.innerText.includes('did not match any documents')").await
++                            .ok()
++                            .and_then(|r| r.value().and_then(|v| v.as_bool()))
++                            .unwrap_or(false);
++                            
++                        if is_end || page_num > 15 {
++                            emit_log(
++                                "No more results found (reached end). Moving to next query.",
++                                "warn",
++                            );
++                            break;
++                        } else {
++                            emit_log("Possible soft block (no results). Rotating proxy...", "error");
++                            let _ = browser.close().await;
++                            frame_task.abort();
++                            handler_task.abort();
++                            {
++                                let state = app.state::<ScraperState>();
++                                let mut p_lock = state.page.lock().await;
++                                *p_lock = None;
++                            }
++                            proxy_offset += 1;
++                            continue 'browser_loop;
++                        }
+                     }
+                 }
+             }
+@@ -781,6 +1470,10 @@ pub async fn run_scraper(
+             }
+         }
+ 
++        current_query_idx += 1;
++        start = 0;
++        page_num = 1;
++
+         // HUMAN BEHAVIOR EVASION: Large random delay between entirely new queries
+         if idx < queries.len() - 1 {
+             emit_log("Human emulation: Resting before next query...", "info");
+@@ -793,17 +1486,18 @@ pub async fn run_scraper(
+         }
+     }
+ 
++        let _ = browser.close().await;
++        frame_task.abort();
++        handler_task.abort();
++        {
++            let state = app.state::<ScraperState>();
++            let mut p_lock = state.page.lock().await;
++            *p_lock = None;
++        }
++    } // end 'browser_loop
++
+     emit_log("Scraping completed for all queries.", "success");
+     let _ = app.emit("scraper_finished", ());
+ 
+-    // Cleanup
+-    frame_task.abort();
+-    handler_task.abort();
+-    {
+-        let state = app.state::<ScraperState>();
+-        let mut p_lock = state.page.lock().await;
+-        *p_lock = None;
+-    }
+-
+     Ok(())
+ }
+diff --git a/src/App.tsx b/src/App.tsx
+index 8249fff..89ea35e 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,5 +1,6 @@
+ import React, { useEffect, useState } from 'react';
+ import { invoke } from '@tauri-apps/api/core';
++import alarmSound from '@/alarm.mp3';
+ import { listen } from '@tauri-apps/api/event';
+ import { useAppStore } from '@/store/useAppStore';
+ import { Sidebar } from '@/components/layout/Sidebar';
+@@ -64,7 +65,12 @@ export const App: React.FC = () => {
+ 
+     async function setupListeners() {
+       const uLog = await listen('scraper_log', (event: any) => {
+-        addScraperLog(event.payload.message, event.payload.level);
++        const msg = event.payload.message;
++        addScraperLog(msg, event.payload.level);
++        if (msg.includes("Hard Block")) {
++            const audio = new Audio(alarmSound);
++            audio.play().catch(e => console.error("Audio block:", e));
++        }
+       });
+ 
+       const uProgress = await listen('scraper_progress', (event: any) => {
+@@ -90,11 +96,10 @@ export const App: React.FC = () => {
+       const uFinished = await listen('scraper_finished', async () => {
+         setScreencastFrame(null);
+         setCaptchaDetected(false);
+-        
++
+         // Transition to Phase 2: Email Finder
+-        setScrapePhase('finding_emails');
+         const { currentQueries, excludedDomains } = useAppStore.getState().scrapeJob;
+-        
++
+         try {
+           await invoke('start_email_finder', {
+             queries: currentQueries,
+@@ -172,7 +177,7 @@ export const App: React.FC = () => {
+ 
+       {/* Floating Toast Notification Layer */}
+       <ToastContainer />
+-      
++
+       {/* Auto-Updater Modal */}
+       <UpdaterModal />
+     </div>
+diff --git a/src/components/warehouse/LeadsTabulatorTable.tsx b/src/components/warehouse/LeadsTabulatorTable.tsx
+index a299b74..cbe95bd 100644
+--- a/src/components/warehouse/LeadsTabulatorTable.tsx
++++ b/src/components/warehouse/LeadsTabulatorTable.tsx
+@@ -37,6 +37,8 @@ export const LeadsTabulatorTable: React.FC<Props> = ({
+         field: 'company_name',
+         frozen: true,
+         minWidth: 220,
++        headerFilter: 'input',
++        headerFilterPlaceholder: 'Filter company...',
+         formatter: (cell) => {
+           const row = cell.getRow().getData() as LeadItem;
+           const website = row.website || '#';
+@@ -58,6 +60,8 @@ export const LeadsTabulatorTable: React.FC<Props> = ({
+         title: 'Contact',
+         field: 'contact',
+         minWidth: 150,
++        headerFilter: 'input',
++        headerFilterPlaceholder: 'Filter contact...',
+         formatter: (cell) => {
+           const val = cell.getValue();
+           return val ? `<span class="font-mono text-xs text-navy">${val}</span>` : `<span class="text-navy-faint">-</span>`;
+@@ -119,6 +123,8 @@ export const LeadsTabulatorTable: React.FC<Props> = ({
+         title: 'Email',
+         field: 'email',
+         minWidth: 200,
++        headerFilter: 'input',
++        headerFilterPlaceholder: 'Filter email (e.g. gmail)...',
+         formatter: (cell) => {
+           const val = cell.getValue();
+           return val
+diff --git a/src/index.html b/src/index.html
+index d6a08f9..68d00a7 100644
+--- a/src/index.html
++++ b/src/index.html
+@@ -1,280 +1,316 @@
+ <!doctype html>
+ <html lang="en">
+-  <head>
+-    <meta charset="UTF-8" />
+-    <link rel="stylesheet" href="styles.css" />
+-    <script>
+-      window.addEventListener('error', function(e) {
+-        const title = document.querySelector('.loading-title');
+-        if(title) { title.textContent = "Error: " + e.message + " @ line " + e.lineno; title.style.color = 'red'; title.style.fontSize = '14px'; }
+-      });
+-      window.addEventListener('unhandledrejection', function(e) {
+-        const title = document.querySelector('.loading-title');
+-        if(title) { title.textContent = "Promise Error: " + (e.reason && e.reason.message || e.reason); title.style.color = 'red'; title.style.fontSize = '14px'; }
+-      });
+-    </script>
+-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+-    <title>Lead Scraper</title>
+-    <link rel="preconnect" href="https://fonts.googleapis.com">
+-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+-    <script type="module" src="/main.js" defer></script>
+-  </head>
+ 
+-  <body>
+-    <div id="app">
+-      <!-- Loading Screen -->
+-      <div id="loading-screen" class="screen loading-screen active">
+-        <div class="loading-content">
+-          <div class="loading-icon">
+-            <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+-              <rect x="4" y="4" width="40" height="40" rx="10" stroke="url(#grad)" stroke-width="2.5" fill="none" />
+-              <path d="M16 24h16M24 16v16" stroke="url(#grad)" stroke-width="2" stroke-linecap="round" />
+-              <defs>
+-                <linearGradient id="grad" x1="0" y1="0" x2="48" y2="48">
+-                  <stop offset="0%" stop-color="#6366f1" />
+-                  <stop offset="100%" stop-color="#8b5cf6" />
+-                </linearGradient>
+-              </defs>
+-            </svg>
+-          </div>
+-          <h1 class="loading-title">Lead Scraper</h1>
+-          <p class="loading-subtitle">Initializing...</p>
+-          <div class="loading-spinner">
+-            <div class="spinner"></div>
+-          </div>
++<head>
++  <meta charset="UTF-8" />
++  <link rel="stylesheet" href="styles.css" />
++  <script>
++    window.addEventListener('error', function (e) {
++      const title = document.querySelector('.loading-title');
++      if (title) { title.textContent = "Error: " + e.message + " @ line " + e.lineno; title.style.color = 'red'; title.style.fontSize = '14px'; }
++    });
++    window.addEventListener('unhandledrejection', function (e) {
++      const title = document.querySelector('.loading-title');
++      if (title) { title.textContent = "Promise Error: " + (e.reason && e.reason.message || e.reason); title.style.color = 'red'; title.style.fontSize = '14px'; }
++    });
++  </script>
++  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
++  <title>Lead Scraper</title>
++  <link rel="preconnect" href="https://fonts.googleapis.com">
++  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
++  <link
++    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap"
++    rel="stylesheet" />
++  <script type="module" src="/main.js" defer></script>
++</head>
++
++<body>
++  <div id="app">
++    <!-- Loading Screen -->
++    <div id="loading-screen" class="screen loading-screen active">
++      <div class="loading-content">
++        <div class="loading-icon">
++          <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
++            <rect x="4" y="4" width="40" height="40" rx="10" stroke="url(#grad)" stroke-width="2.5" fill="none" />
++            <path d="M16 24h16M24 16v16" stroke="url(#grad)" stroke-width="2" stroke-linecap="round" />
++            <defs>
++              <linearGradient id="grad" x1="0" y1="0" x2="48" y2="48">
++                <stop offset="0%" stop-color="#6366f1" />
++                <stop offset="100%" stop-color="#8b5cf6" />
++              </linearGradient>
++            </defs>
++          </svg>
+         </div>
++        <h1 class="loading-title">Lead Scraper</h1>
++        <p class="loading-subtitle">Initializing...</p>
++        <div class="loading-spinner">
++          <div class="spinner"></div>
++        </div>
++      </div>
++    </div>
++
++    <!-- Setup Screen (Phase 6) -->
++    <div id="setup-screen" class="screen login-screen" style="display: none;">
++      <div class="login-container">
++        <div class="login-header">
++          <h1 class="login-title">First-Run Setup</h1>
++          <p class="login-subtitle" style="margin-top: var(--space-2); font-size: 0.9rem; line-height: 1.4;">
++            Lead Scraper uses a dedicated background Chromium browser to scrape Google seamlessly. Since this is your
++            first launch, we need to download it.
++          </p>
++        </div>
++
++        <div id="setup-progress-container" style="display: none; margin-bottom: var(--space-4);">
++          <p id="setup-status-text" style="font-weight: 500; margin-bottom: var(--space-2); color: var(--color-text);">
++            Downloading... this may take a few minutes</p>
++          <progress id="setup-progress-bar"
++            style="width: 100%; height: 8px; border-radius: 4px; overflow: hidden; appearance: none;"></progress>
++        </div>
++
++        <button id="btn-start-setup" class="btn btn-primary btn-full">
++          <span class="btn-text">Download Browser Engine</span>
++          <div class="btn-spinner" style="display: none;">
++            <div class="spinner spinner-small"></div>
++          </div>
++        </button>
++
++        <div id="setup-error" class="login-error" style="display: none; margin-top: var(--space-3);"></div>
+       </div>
++    </div>
+ 
+-      <!-- Setup Screen (Phase 6) -->
+-      <div id="setup-screen" class="screen login-screen" style="display: none;">
+-        <div class="login-container">
+-          <div class="login-header">
+-            <h1 class="login-title">First-Run Setup</h1>
+-            <p class="login-subtitle" style="margin-top: var(--space-2); font-size: 0.9rem; line-height: 1.4;">
+-              Lead Scraper uses a dedicated background Chromium browser to scrape Google seamlessly. Since this is your first launch, we need to download it.
+-            </p>
++    <!-- Login Screen -->
++    <div id="login-screen" class="screen login-screen">
++      <div class="login-container">
++        <div class="login-header">
++          <div class="login-logo">
++            <svg width="32" height="32" viewBox="0 0 48 48" fill="none">
++              <rect x="4" y="4" width="40" height="40" rx="10" stroke="var(--color-accent)" stroke-width="3"
++                fill="none" />
++              <path d="M16 24h16M24 16v16" stroke="var(--color-accent)" stroke-width="3" stroke-linecap="round" />
++            </svg>
+           </div>
+-          
+-          <div id="setup-progress-container" style="display: none; margin-bottom: var(--space-4);">
+-            <p id="setup-status-text" style="font-weight: 500; margin-bottom: var(--space-2); color: var(--color-text);">Downloading... this may take a few minutes</p>
+-            <progress id="setup-progress-bar" style="width: 100%; height: 8px; border-radius: 4px; overflow: hidden; appearance: none;"></progress>
++          <h1 class="login-title">Welcome Back</h1>
++          <p class="login-subtitle">Enter your Developer ID to continue</p>
++        </div>
++
++        <form id="login-form" class="login-form">
++          <div class="form-group">
++            <label for="user-id" class="form-label">User ID</label>
++            <input type="text" id="user-id" class="form-input" placeholder="e.g. admin" required
++              autocomplete="username" />
+           </div>
+ 
+-          <button id="btn-start-setup" class="btn btn-primary btn-full">
+-            <span class="btn-text">Download Browser Engine</span>
+-            <div class="btn-spinner" style="display: none;"><div class="spinner spinner-small"></div></div>
++          <div id="login-error" class="login-error" style="display: none;"></div>
++
++          <button type="submit" id="login-btn" class="btn btn-primary btn-full">
++            <span class="btn-text">Sign In</span>
++            <div class="btn-spinner" style="display: none;">
++              <div class="spinner spinner-small"></div>
++            </div>
+           </button>
+-          
+-          <div id="setup-error" class="login-error" style="display: none; margin-top: var(--space-3);"></div>
+-        </div>
++        </form>
+       </div>
++    </div>
+ 
+-      <!-- Login Screen -->
+-      <div id="login-screen" class="screen login-screen">
+-        <div class="login-container">
+-          <div class="login-header">
+-            <div class="login-logo">
+-              <svg width="32" height="32" viewBox="0 0 48 48" fill="none">
+-                <rect x="4" y="4" width="40" height="40" rx="10" stroke="var(--color-accent)" stroke-width="3" fill="none" />
+-                <path d="M16 24h16M24 16v16" stroke="var(--color-accent)" stroke-width="3" stroke-linecap="round" />
+-              </svg>
+-            </div>
+-            <h1 class="login-title">Welcome Back</h1>
+-            <p class="login-subtitle">Enter your Developer ID to continue</p>
++    <!-- Main App Layout (Sidebar + Content Area) -->
++    <div id="main-layout" class="screen main-layout crw"
++      style="width:100%; height:100%; margin:0; border-radius:0; border:none;">
++      <div class="crw-glow"></div>
++      <div class="crw-rail">
++        <div class="crw-mark">
++          <div class="crw-mark-badge">
++            <svg width="15" height="15" viewBox="0 0 22 22" fill="none">
++              <circle cx="4" cy="18" r="2" fill="#13203A" />
++              <circle cx="18" cy="4" r="2" fill="#13203A" />
++              <circle cx="4" cy="4" r="2" fill="#13203A" />
++              <circle cx="18" cy="18" r="2.4" fill="#13203A" />
++              <line x1="4" y1="18" x2="18" y2="18" stroke="#13203A" stroke-width="1.3" />
++              <line x1="4" y1="4" x2="18" y2="18" stroke="#13203A" stroke-width="1.3" />
++              <line x1="18" y1="4" x2="18" y2="18" stroke="#13203A" stroke-width="1.3" />
++              <line x1="4" y1="4" x2="4" y2="18" stroke="#13203A" stroke-width="1.3" />
++            </svg>
+           </div>
+-          
+-          <form id="login-form" class="login-form">
+-            <div class="form-group">
+-              <label for="user-id" class="form-label">User ID</label>
+-              <input type="text" id="user-id" class="form-input" placeholder="e.g. admin" required autocomplete="username" />
+-            </div>
+-            
+-            <div id="login-error" class="login-error" style="display: none;"></div>
+-            
+-            <button type="submit" id="login-btn" class="btn btn-primary btn-full">
+-              <span class="btn-text">Sign In</span>
+-              <div class="btn-spinner" style="display: none;"><div class="spinner spinner-small"></div></div>
++          <span class="crw-wordmark">crawlr</span>
++        </div>
++        <button class="crw-nav nav-item active" data-target="home-view">Home</button>
++        <button class="crw-nav nav-item" data-target="warehouse-view">Warehouse</button>
++        <button class="crw-nav nav-item" data-target="scraper-view">Scraper</button>
++        <div class="crw-rail-foot">
++          <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
++            <span class="crw-pill-badge"><span class="crw-live-pip"></span><span
++                id="sidebar-user-name">Admin</span></span>
++            <button id="logout-btn" style="background:none;border:none;cursor:pointer;color:var(--navy-dim);"
++              title="Logout">
++              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
++                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
++                <polyline points="16 17 21 12 16 7"></polyline>
++                <line x1="21" y1="12" x2="9" y2="12"></line>
++              </svg>
+             </button>
+-          </form>
++          </div>
+         </div>
+       </div>
+ 
+-      <!-- Main App Layout (Sidebar + Content Area) -->
+-      <div id="main-layout" class="screen main-layout crw" style="width:100%; height:100%; margin:0; border-radius:0; border:none;">
+-        <div class="crw-glow"></div>
+-        <div class="crw-rail">
+-          <div class="crw-mark">
+-            <div class="crw-mark-badge">
+-              <svg width="15" height="15" viewBox="0 0 22 22" fill="none"><circle cx="4" cy="18" r="2" fill="#13203A"/><circle cx="18" cy="4" r="2" fill="#13203A"/><circle cx="4" cy="4" r="2" fill="#13203A"/><circle cx="18" cy="18" r="2.4" fill="#13203A"/><line x1="4" y1="18" x2="18" y2="18" stroke="#13203A" stroke-width="1.3"/><line x1="4" y1="4" x2="18" y2="18" stroke="#13203A" stroke-width="1.3"/><line x1="18" y1="4" x2="18" y2="18" stroke="#13203A" stroke-width="1.3"/><line x1="4" y1="4" x2="4" y2="18" stroke="#13203A" stroke-width="1.3"/></svg>
+-            </div>
+-            <span class="crw-wordmark">crawlr</span>
+-          </div>
+-          <button class="crw-nav nav-item active" data-target="home-view">Home</button>
+-          <button class="crw-nav nav-item" data-target="warehouse-view">Warehouse</button>
+-          <button class="crw-nav nav-item" data-target="scraper-view">Scraper</button>
+-          <div class="crw-rail-foot">
+-            <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+-              <span class="crw-pill-badge"><span class="crw-live-pip"></span><span id="sidebar-user-name">Admin</span></span>
+-              <button id="logout-btn" style="background:none;border:none;cursor:pointer;color:var(--navy-dim);" title="Logout">
+-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+-                  <polyline points="16 17 21 12 16 7"></polyline>
+-                  <line x1="21" y1="12" x2="9" y2="12"></line>
+-                </svg>
+-              </button>
+-            </div>
++      <div class="crw-main">
++        <!-- Home View -->
++        <div class="crw-view view active" id="home-view">
++          <span class="crw-eyebrow">● Session active</span>
++          <p class="crw-h1">Where to <span class="hl">today</span>?</p>
++          <p class="crw-sub">Pick a workspace to jump into.</p>
++          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
++            <button class="crw-hero-btn nav-item" data-target="warehouse-view">
++              <div class="crw-icon-badge"><svg width="19" height="19" viewBox="0 0 22 22" fill="none">
++                  <rect x="3" y="3" width="16" height="16" rx="3.5" stroke="#D99A0A" stroke-width="1.7" />
++                  <line x1="3" y1="9" x2="19" y2="9" stroke="#D99A0A" stroke-width="1.7" />
++                  <line x1="8" y1="9" x2="8" y2="19" stroke="#D99A0A" stroke-width="1.7" />
++                </svg></div>
++              <p class="crw-hero-title">Warehouse</p>
++              <p class="crw-hero-sub">View, filter, search, and export your centralized lead data.</p>
++              <p class="crw-hero-arrow">Open →</p>
++            </button>
++            <button class="crw-hero-btn nav-item" data-target="scraper-view">
++              <div class="crw-icon-badge"><svg width="19" height="19" viewBox="0 0 22 22" fill="none">
++                  <circle cx="10" cy="10" r="6.5" stroke="#D99A0A" stroke-width="1.7" />
++                  <line x1="14.5" y1="14.5" x2="19" y2="19" stroke="#D99A0A" stroke-width="1.7"
++                    stroke-linecap="round" />
++                </svg></div>
++              <p class="crw-hero-title">Scraper Engine</p>
++              <p class="crw-hero-sub">Automate Google searches and extract leads directly to the Warehouse.</p>
++              <p class="crw-hero-arrow">Open →</p>
++            </button>
+           </div>
+         </div>
+ 
+-        <div class="crw-main">
+-          <!-- Home View -->
+-          <div class="crw-view view active" id="home-view">
+-            <span class="crw-eyebrow">● Session active</span>
+-            <p class="crw-h1">Where to <span class="hl">today</span>?</p>
+-            <p class="crw-sub">Pick a workspace to jump into.</p>
+-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+-              <button class="crw-hero-btn nav-item" data-target="warehouse-view">
+-                <div class="crw-icon-badge"><svg width="19" height="19" viewBox="0 0 22 22" fill="none"><rect x="3" y="3" width="16" height="16" rx="3.5" stroke="#D99A0A" stroke-width="1.7"/><line x1="3" y1="9" x2="19" y2="9" stroke="#D99A0A" stroke-width="1.7"/><line x1="8" y1="9" x2="8" y2="19" stroke="#D99A0A" stroke-width="1.7"/></svg></div>
+-                <p class="crw-hero-title">Warehouse</p>
+-                <p class="crw-hero-sub">View, filter, search, and export your centralized lead data.</p>
+-                <p class="crw-hero-arrow">Open →</p>
+-              </button>
+-              <button class="crw-hero-btn nav-item" data-target="scraper-view">
+-                <div class="crw-icon-badge"><svg width="19" height="19" viewBox="0 0 22 22" fill="none"><circle cx="10" cy="10" r="6.5" stroke="#D99A0A" stroke-width="1.7"/><line x1="14.5" y1="14.5" x2="19" y2="19" stroke="#D99A0A" stroke-width="1.7" stroke-linecap="round"/></svg></div>
+-                <p class="crw-hero-title">Scraper Engine</p>
+-                <p class="crw-hero-sub">Automate Google searches and extract leads directly to the Warehouse.</p>
+-                <p class="crw-hero-arrow">Open →</p>
+-              </button>
++        <!-- Warehouse View -->
++        <div class="crw-view view" id="warehouse-view">
++          <span class="crw-eyebrow">Lead Database</span>
++          <p class="crw-h1">Lead <span class="hl">Warehouse</span></p>
++          <p class="crw-sub">Everything collected across every crawl, deduplicated.</p>
++          <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 1.3rem;">
++            <div class="crw-stat">
++              <p class="crw-stat-label">Total leads</p>
++              <p class="crw-stat-value" id="metric-total">--</p>
+             </div>
+-          </div>
+-
+-          <!-- Warehouse View -->
+-          <div class="crw-view view" id="warehouse-view">
+-            <span class="crw-eyebrow">Lead Database</span>
+-            <p class="crw-h1">Lead <span class="hl">Warehouse</span></p>
+-            <p class="crw-sub">Everything collected across every crawl, deduplicated.</p>
+-            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 1.3rem;">
+-              <div class="crw-stat"><p class="crw-stat-label">Total leads</p><p class="crw-stat-value" id="metric-total">--</p></div>
+-              <div class="crw-stat"><p class="crw-stat-label">New today</p><p class="crw-stat-value" id="metric-today" style="color: var(--live);">--</p></div>
+-              <div class="crw-stat"><p class="crw-stat-label">With email</p><p class="crw-stat-value" id="metric-email">--%</p></div>
+-              <div class="crw-stat"><p class="crw-stat-label">Industries</p><p class="crw-stat-value" id="metric-industries">--</p></div>
++            <div class="crw-stat">
++              <p class="crw-stat-label">New today</p>
++              <p class="crw-stat-value" id="metric-today" style="color: var(--live);">--</p>
+             </div>
+-            <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 14px;">
+-              <select id="filter-date" class="crw-chip" style="outline:none; cursor:pointer;">
+-                <option value="all">All Time</option>
+-                <option value="today">Today</option>
+-                <option value="week">Past 7 Days</option>
+-              </select>
+-              <select id="filter-industry" class="crw-chip" style="outline:none; cursor:pointer;">
+-                <option value="">All Industries</option>
+-              </select>
+-              <input class="crw-input" id="filter-query" type="text" placeholder="Filter by original query..." style="flex: 1; min-width: 140px;">
+-              <input class="crw-input" id="filter-search" type="text" placeholder="Search website, company, email" style="flex: 1; min-width: 140px;">
+-              <button id="btn-export" class="crw-btn">↓ Export</button>
++            <div class="crw-stat">
++              <p class="crw-stat-label">With email</p>
++              <p class="crw-stat-value" id="metric-email">--%</p>
+             </div>
+-            <div class="crw-table-wrap">
+-              <table class="crw-table" style="width:100%;">
+-                <thead>
+-                  <tr>
+-                    <th width="40" style="text-align:center;"><input type="checkbox" id="select-all"></th>
+-                    <th>Website</th>
+-                    <th>Company</th>
+-                    <th>Email</th>
+-                    <th>Contact</th>
+-                    <th>Industry</th>
+-                    <th>Date</th>
+-                  </tr>
+-                </thead>
+-                <tbody id="leads-table-body">
+-                  <tr id="empty-state-row">
+-                    <td colspan="7" class="text-center" style="padding: 60px 20px;">
+-                      <div style="display: flex; flex-direction: column; align-items: center; gap: 16px; color: var(--navy-dim);">
+-                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+-                          <circle cx="12" cy="12" r="10"></circle>
+-                          <line x1="12" y1="8" x2="12" y2="12"></line>
+-                          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+-                        </svg>
+-                        <div>
+-                          <h3 style="color: var(--navy); font-family: var(--font-mono); margin-bottom: 8px;">DATABASE_EMPTY</h3>
+-                          <p style="max-width: 300px; margin: 0 auto;">No leads found in the warehouse. Switch to the Scraper Engine to extract data.</p>
+-                        </div>
+-                      </div>
+-                    </td>
+-                  </tr>
+-                </tbody>
+-              </table>
++            <div class="crw-stat">
++              <p class="crw-stat-label">Industries</p>
++              <p class="crw-stat-value" id="metric-industries">--</p>
+             </div>
+           </div>
++          <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 14px;">
++            <select id="filter-date" class="crw-chip" style="outline:none; cursor:pointer;">
++              <option value="all">All Time</option>
++              <option value="today">Today</option>
++              <option value="week">Past 7 Days</option>
++            </select>
++            <select id="filter-industry" class="crw-chip" style="outline:none; cursor:pointer;">
++              <option value="">All Industries</option>
++            </select>
++            <input class="crw-input" id="filter-query" type="text" placeholder="Filter by original query..."
++              style="flex: 1; min-width: 140px;">
++            <input class="crw-input" id="filter-search" type="text" placeholder="Search website, company, email"
++              style="flex: 1; min-width: 140px;">
++            <button id="btn-export" class="crw-btn">↓ Export</button>
++          </div>
++          <div class="crw-table-wrap">
++            <table class="crw-table" style="width:100%;">
++              <thead>
++                <tr>
++                  <th width="40" style="text-align:center;"><input type="checkbox" id="select-all"></th>
++                  <th>Website</th>
++                  <th>Company</th>
++                  <th>Email</th>
++                  <th>Contact</th>
++                  <th>Industry</th>
++                  <th>Date</th>
++                </tr>
++              </thead>
++              <tbody id="leads-table-body">
++                <tr id="empty-state-row">
++                  <td colspan="7" class="text-center" style="padding: 60px 20px;">
++                    <div
++                      style="display: flex; flex-direction: column; align-items: center; gap: 16px; color: var(--navy-dim);">
++                      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
++                        stroke-width="1.5">
++                        <circle cx="12" cy="12" r="10"></circle>
++                        <line x1="12" y1="8" x2="12" y2="12"></line>
++                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
++                      </svg>
++                      <div>
++                        <h3 style="color: var(--navy); font-family: var(--font-mono); margin-bottom: 8px;">
++                          DATABASE_EMPTY</h3>
++                        <p style="max-width: 300px; margin: 0 auto;">No leads found in the warehouse. Switch to the
++                          Scraper Engine to extract data.</p>
++                      </div>
++                    </div>
++                  </td>
++                </tr>
++              </tbody>
++            </table>
++          </div>
++        </div>
+ 
+-          <!-- Scraper View -->
+-          <div class="crw-view view" id="scraper-view">
+-            <span class="crw-eyebrow">New run</span>
+-            <p class="crw-h1">Start a <span class="hl">Crawl</span></p>
+-            <p class="crw-sub">Upload a list of queries or type them in — one per line.</p>
+-            
+-            <textarea id="scraper-queries" class="crw-textarea" placeholder='site:.co.uk "SEO agency" "contact"&#10;site:.co.uk "digital marketing" "info@"' style="margin-bottom: 14px;"></textarea>
+-            
+-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
+-              <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--navy); font-weight:500; cursor:pointer;">
+-                <input type="checkbox" id="setting-headless" checked style="accent-color: var(--gold-deep);">
+-                Run Headless (Invisible browser)
+-              </label>
+-            </div>
++        <!-- Scraper View -->
++        <div class="crw-view view" id="scraper-view">
++          <span class="crw-eyebrow">New run</span>
++          <p class="crw-h1">Start a <span class="hl">Crawl</span></p>
++          <p class="crw-sub">Upload a list of queries or type them in — one per line.</p>
+ 
+-            <details id="exclude-domains-section" style="margin-bottom: 16px;">
+-              <summary style="font-size: 12px; font-weight: 600; color: var(--navy); cursor: pointer; user-select: none; padding: 6px 0;">
+-                ⛔ Exclude Domains <span style="font-weight:400; color:var(--navy-dim);">(optional — skip unwanted websites)</span>
+-              </summary>
+-              <div style="margin-top: 8px;">
+-                <textarea id="exclude-domains" class="crw-textarea" style="min-height: 60px; max-height: 120px; font-size: 11px; margin-bottom: 6px;" placeholder="facebook.com&#10;linkedin.com&#10;yelp.com"></textarea>
+-                <p style="font-size: 11px; color: var(--navy-dim); margin: 0; line-height: 1.5;">
+-                  Enter one domain per line. Any scraped result containing this domain will be skipped.<br>
+-                  Example: <code style="background:rgba(0,0,0,.06); padding:1px 4px; border-radius:3px; font-size:10px;">facebook.com</code> will skip all facebook.com URLs.<br>
+-                  You can add multiple — one on each line.
+-                </p>
+-                <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px;">
+-                  <button type="button" class="exclude-suggestion" data-domain="facebook.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ facebook.com</button>
+-                  <button type="button" class="exclude-suggestion" data-domain="linkedin.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ linkedin.com</button>
+-                  <button type="button" class="exclude-suggestion" data-domain="twitter.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ twitter.com</button>
+-                  <button type="button" class="exclude-suggestion" data-domain="instagram.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ instagram.com</button>
+-                  <button type="button" class="exclude-suggestion" data-domain="youtube.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ youtube.com</button>
+-                  <button type="button" class="exclude-suggestion" data-domain="yelp.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ yelp.com</button>
+-                  <button type="button" class="exclude-suggestion" data-domain="pinterest.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ pinterest.com</button>
+-                  <button type="button" class="exclude-suggestion" data-domain="tiktok.com" style="font-size:10px; padding:2px 8px; border:1px solid var(--navy-dim); border-radius:12px; background:none; color:var(--navy); cursor:pointer; opacity:0.7;">+ tiktok.com</button>
+-                </div>
+-              </div>
+-            </details>
++          <textarea id="scraper-queries" class="crw-textarea"
++            placeholder='site:.co.uk "SEO agency" "contact"&#10;site:.co.uk "digital marketing" "info@"'
++            style="margin-bottom: 14px;"></textarea>
+ 
+-            <div style="display: flex; gap: 10px; margin-bottom: 24px;">
+-              <button id="btn-scraper-start" class="crw-btn" style="height: 40px; padding: 0 24px; font-size: 13px;">▸ Start crawl</button>
+-              <button id="btn-scraper-pause" class="crw-btn-ghost" style="display:none; height: 40px;">Pause</button>
+-              <button id="btn-scraper-resume" class="crw-btn-ghost" style="display:none; height: 40px;">Resume</button>
+-              <button id="btn-scraper-rotate-proxy" class="crw-btn-ghost" style="display:none; height: 40px; border-color:var(--warn)!important; color:var(--warn)!important;">🔄 Change IP</button>
+-              <button id="btn-scraper-stop" class="crw-btn-ghost" style="display:none; height: 40px; border-color:red!important; color:red!important;">Stop</button>
+-            </div>
++          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px;">
++            <label
++              style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--navy); font-weight:500; cursor:pointer;">
++              <input type="checkbox" id="setting-headless" checked style="accent-color: var(--gold-deep);">
++              Run Headless (Invisible browser)
++            </label>
++          </div>
+ 
+-            <!-- Running Panel -->
+-            <div class="scraper-log-panel" style="display: grid; grid-template-columns: 280px 1fr; gap: 14px;">
+-              <div class="crw-run-side" style="display:flex; flex-direction:column;">
+-                <p class="crw-run-meta" style="margin-top:0;">Progress <b><span id="stat-queries">0/0</span></b></p>
+-                <p class="crw-run-meta">Leads found <b><span id="stat-leads" style="color:var(--live);">0</span></b></p>
+-                <div class="crw-log" id="scraper-log-window" style="flex:1; overflow-y:auto; max-height:250px;">
+-                  <p style="margin:0;">Ready to start scraping.</p>
+-                </div>
+-              </div>
+-              <div class="crw-browser">
+-                <div class="crw-browser-grid"></div>
+-                <div class="crw-scan"></div>
+-                <canvas id="scraper-screencast" width="1024" height="768" style="position:relative; z-index:2; width:100%; height:100%; object-fit:contain; border-radius:12px;"></canvas>
+-                <p id="screencast-overlay" style="font-size: 12px; color: #C7CCDB; margin:0; position:absolute; z-index:1;">live browser panel</p>
++          <div style="display: flex; gap: 10px; margin-bottom: 24px;">
++            <button id="btn-scraper-start" class="crw-btn" style="height: 40px; padding: 0 24px; font-size: 13px;">▸
++              Start crawl</button>
++            <button id="btn-scraper-pause" class="crw-btn-ghost" style="display:none; height: 40px;">Pause</button>
++            <button id="btn-scraper-resume" class="crw-btn-ghost" style="display:none; height: 40px;">Resume</button>
++            <button id="btn-scraper-rotate-proxy" class="crw-btn-ghost"
++              style="display:none; height: 40px; border-color:var(--warn)!important; color:var(--warn)!important;">🔄
++              Change IP</button>
++            <button id="btn-scraper-stop" class="crw-btn-ghost"
++              style="display:none; height: 40px; border-color:red!important; color:red!important;">Stop</button>
++          </div>
++
++          <!-- Running Panel -->
++          <div class="scraper-log-panel" style="display: grid; grid-template-columns: 280px 1fr; gap: 14px;">
++            <div class="crw-run-side" style="display:flex; flex-direction:column;">
++              <p class="crw-run-meta" style="margin-top:0;">Progress <b><span id="stat-queries">0/0</span></b></p>
++              <p class="crw-run-meta">Leads found <b><span id="stat-leads" style="color:var(--live);">0</span></b></p>
++              <div class="crw-log" id="scraper-log-window" style="flex:1; overflow-y:auto; max-height:250px;">
++                <p style="margin:0;">Ready to start scraping.</p>
+               </div>
+             </div>
+-
++            <div class="crw-browser">
++              <div class="crw-browser-grid"></div>
++              <div class="crw-scan"></div>
++              <canvas id="scraper-screencast" width="1024" height="768"
++                style="position:relative; z-index:2; width:100%; height:100%; object-fit:contain; border-radius:12px;"></canvas>
++              <p id="screencast-overlay"
++                style="font-size: 12px; color: #C7CCDB; margin:0; position:absolute; z-index:1;">live browser panel</p>
++            </div>
+           </div>
+ 
+         </div>
++
+       </div>
+     </div>
+-  </body>
+-</html>
++  </div>
++</body>
++
++</html>
+\ No newline at end of file

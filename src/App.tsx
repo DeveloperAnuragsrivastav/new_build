@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import alarmSound from '@/alarm.mp3';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '@/store/useAppStore';
 import { Sidebar } from '@/components/layout/Sidebar';
@@ -64,7 +65,12 @@ export const App: React.FC = () => {
 
     async function setupListeners() {
       const uLog = await listen('scraper_log', (event: any) => {
-        addScraperLog(event.payload.message, event.payload.level);
+        const msg = event.payload.message;
+        addScraperLog(msg, event.payload.level);
+        if (msg.includes("Hard Block")) {
+            const audio = new Audio(alarmSound);
+            audio.play().catch(e => console.error("Audio block:", e));
+        }
       });
 
       const uProgress = await listen('scraper_progress', (event: any) => {
@@ -90,11 +96,10 @@ export const App: React.FC = () => {
       const uFinished = await listen('scraper_finished', async () => {
         setScreencastFrame(null);
         setCaptchaDetected(false);
-        
+
         // Transition to Phase 2: Email Finder
-        setScrapePhase('finding_emails');
         const { currentQueries, excludedDomains } = useAppStore.getState().scrapeJob;
-        
+
         try {
           await invoke('start_email_finder', {
             queries: currentQueries,
@@ -172,7 +177,7 @@ export const App: React.FC = () => {
 
       {/* Floating Toast Notification Layer */}
       <ToastContainer />
-      
+
       {/* Auto-Updater Modal */}
       <UpdaterModal />
     </div>

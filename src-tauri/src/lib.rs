@@ -1,5 +1,6 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 
+mod audio_solver;
 mod config;
 mod email_finder;
 mod scraper;
@@ -35,7 +36,7 @@ async fn get_cached_session() -> Result<serde_json::Value, String> {
         let api_url = config
             .api_base_url
             .clone()
-            .unwrap_or_else(|| "http://localhost:3001".to_string());
+            .unwrap_or_else(|| "http://localhost:3333".to_string());
         let client = Client::new();
 
         let res = client
@@ -85,7 +86,7 @@ async fn login(user_id: String) -> Result<Value, String> {
     let config = AppConfig::load();
     let api_url = config
         .api_base_url
-        .unwrap_or_else(|| "http://localhost:3001".to_string());
+        .unwrap_or_else(|| "http://localhost:3333".to_string());
 
     let client = Client::new();
     let res = client
@@ -135,7 +136,7 @@ fn get_api_client() -> (Client, String, Option<String>) {
     let config = AppConfig::load();
     let api_url = config
         .api_base_url
-        .unwrap_or_else(|| "http://localhost:3001".to_string());
+        .unwrap_or_else(|| "http://localhost:3333".to_string());
     (Client::new(), api_url, config.user_id)
 }
 
@@ -524,7 +525,7 @@ async fn start_email_finder(
     app: AppHandle,
     state: State<'_, EmailFinderState>,
     queries: Vec<String>,
-    excluded_domains: Option<Vec<String>>,
+    excluded_domains: Vec<String>,
 ) -> Result<(), String> {
     let (tx, rx) = mpsc::channel(32);
 
@@ -534,11 +535,9 @@ async fn start_email_finder(
         *tx_lock = Some(tx);
     }
 
-    let domains = excluded_domains.unwrap_or_default();
-
     // Spawn the email finder task in the background
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = run_email_finder(app, rx, queries, domains).await {
+        if let Err(e) = run_email_finder(app, rx, queries, excluded_domains).await {
             eprintln!("Email Finder error: {}", e);
         }
     });
@@ -735,7 +734,7 @@ pub fn run() {
                     if let Some(user_id) = config.user_id {
                         let api_url = config
                             .api_base_url
-                            .unwrap_or_else(|| "http://localhost:3001".to_string());
+                            .unwrap_or_else(|| "http://localhost:3333".to_string());
                         
                         let device_name = std::env::var("COMPUTERNAME")
                             .or_else(|_| std::env::var("HOSTNAME"))
@@ -794,6 +793,20 @@ pub fn run() {
             send_click,
             download_chromium
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app_handle, event| {
+            if let tauri::RunEvent::ExitRequested { .. } = event {
+                // Kill dangling browser processes matching our profile dir
+                #[cfg(not(target_os = "windows"))]
+                let _ = std::process::Command::new("pkill")
+                    .args(["-f", "lead_scraper_persistent_profile"])
+                    .spawn();
+                    
+                #[cfg(target_os = "windows")]
+                let _ = std::process::Command::new("powershell")
+                    .args(["-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'lead_scraper_persistent_profile' } | Invoke-CimMethod -MethodName Terminate"])
+                    .spawn();
+            }
+        });
 }

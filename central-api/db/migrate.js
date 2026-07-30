@@ -75,6 +75,7 @@ const MIGRATIONS = [
         UNIQUE KEY unique_user (user_id)
       )
     `,
+  },
   {
     name: 'Drop standalone website index if exists',
     sql: `ALTER TABLE leads DROP INDEX website`,
