@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+// @ts-ignore
 import alarmSound from '@/alarm.mp3';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '@/store/useAppStore';
