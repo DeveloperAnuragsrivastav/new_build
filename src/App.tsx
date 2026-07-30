@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import alarmSound from '@/alarm.mp3';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '@/store/useAppStore';
 import { Sidebar } from '@/components/layout/Sidebar';
@@ -68,7 +67,7 @@ export const App: React.FC = () => {
         const msg = event.payload.message;
         addScraperLog(msg, event.payload.level);
         if (msg.includes("Hard Block")) {
-            const audio = new Audio(alarmSound);
+            const audio = new Audio('/alarm.mp3');
             audio.play().catch(e => console.error("Audio block:", e));
         }
       });
