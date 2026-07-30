@@ -310,20 +310,31 @@ pub async fn run_scraper(
         );
     };
 
-    emit_log("Initializing Lead Finder Chrome Engine...", "info");
-
     let app_config = AppConfig::load();
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis();
+    
+    let mut current_query_idx = 0;
+    let mut proxy_offset = 0;
+    let mut total_leads_found = 0;
+    let mut total_pages_scraped: u64 = 0;
+    
+    // Persistent pagination state across browser restarts
+    let mut start = 0;
+    let mut page_num = 1;
 
-    let profile_dir = dirs::data_dir()
-        .unwrap_or_else(|| std::env::temp_dir())
-        .join("lead_scraper_persistent_profile");
-    std::fs::create_dir_all(&profile_dir).unwrap();
+    'browser_loop: while current_query_idx < queries.len() {
+        emit_log("Initializing Lead Finder Chrome Engine...", "info");
 
-    let mut builder = BrowserConfig::builder()
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+
+        let profile_dir = dirs::data_dir()
+            .unwrap_or_else(|| std::env::temp_dir())
+            .join("lead_scraper_persistent_profile");
+        std::fs::create_dir_all(&profile_dir).unwrap();
+
+        let mut builder = BrowserConfig::builder()
         .arg("--no-sandbox")
         .arg("--disable-setuid-sandbox")
         .arg("--disable-dev-shm-usage")
@@ -340,7 +351,7 @@ pub async fn run_scraper(
                 "--disable-component-extensions-with-background-pages".to_string(),
                 "--disable-default-apps".to_string(),
                 "--disable-extensions".to_string(),
-                "--disable-features=Translate,BackForwardCache,AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync".to_string(),
+                "--disable-features=Translate,BackForwardCache,AcceptCHFrame,AvoidUnnecessaryBeforeUnloadCheckSync,IsolateOrigins,site-per-process,CalculateNativeWinOcclusion,CalculateNativeMacOcclusion,CalculateWindowOcclusion".to_string(),
                 "--disable-hang-monitor".to_string(),
                 "--disable-ipc-flooding-protection".to_string(),
                 "--disable-popup-blocking".to_string(),
@@ -355,27 +366,54 @@ pub async fn run_scraper(
                 "--disable-blink-features=AutomationControlled".to_string(),
                 "--hide-scrollbars".to_string(),
                 "--mute-audio".to_string(),
-                "--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36".to_string()
+                "--disable-web-security".to_string(), // Allow cross-origin iframe access for CAPTCHA extraction
+                "--disable-site-isolation-trials".to_string(),
+                "--disable-infobars".to_string(),
+                "--hide-crash-restore-window".to_string(),
             ];
+
+            let uas = [
+                "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                "--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+                "--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+                "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+            ];
+            a.push(uas[(timestamp as usize) % uas.len()].to_string());
 
             if headless {
                 a.push("--window-position=-10000,-10000".to_string());
             }
 
-            let proxy_content = std::fs::read_to_string("proxies.txt")
-                .or_else(|_| std::fs::read_to_string("/Users/admin/Desktop/extension/dummy test/proxies.txt"))
-                .or_else(|_| {
-                    if let Some(h) = dirs::home_dir() {
-                        std::fs::read_to_string(h.join(".lead_scraper").join("proxies.txt"))
-                    } else {
-                        Err(std::io::Error::new(std::io::ErrorKind::NotFound, "No home dir"))
+            let mut all_proxies_str = String::new();
+            let base_paths = [
+                "/Users/admin/Desktop/extension/dummy test",
+                ".",
+            ];
+            let file_names = ["proxies.txt", "proxi1.txt", "proxi2.txt", "proxi3.txt", "proxi4.txt"];
+            
+            for path in base_paths.iter() {
+                for file_name in file_names.iter() {
+                    let full_path = std::path::Path::new(path).join(file_name);
+                    if let Ok(content) = std::fs::read_to_string(full_path) {
+                        all_proxies_str.push_str(&content);
+                        all_proxies_str.push_str("\n");
                     }
-                });
+                }
+            }
+            
+            if all_proxies_str.trim().is_empty() {
+                if let Some(h) = dirs::home_dir() {
+                    if let Ok(content) = std::fs::read_to_string(h.join(".lead_scraper").join("proxies.txt")) {
+                        all_proxies_str.push_str(&content);
+                    }
+                }
+            }
 
-            if let Ok(proxies_str) = proxy_content {
-                let proxies: Vec<&str> = proxies_str.lines().filter(|l| !l.trim().is_empty() && !l.starts_with("#")).collect();
+            if !all_proxies_str.is_empty() {
+                let proxies: Vec<&str> = all_proxies_str.lines().filter(|l| !l.trim().is_empty() && !l.starts_with("#")).collect();
                 if !proxies.is_empty() {
-                    let now = timestamp as usize;
+                    let now = timestamp as usize + proxy_offset;
                     let proxy_line = proxies[now % proxies.len()];
                     let parts: Vec<&str> = proxy_line.split(':').collect();
                     if parts.len() == 4 {
@@ -400,11 +438,11 @@ pub async fn run_scraper(
         builder = builder.chrome_executable(path);
     }
 
-    let builder = builder.with_head();
+    let builder = builder.with_head().disable_default_args();
 
     let config = builder.build().map_err(|e| ScraperError::from(e))?;
 
-    let (browser, mut handler) = match Browser::launch(config).await {
+    let (mut browser, mut handler) = match Browser::launch(config).await {
         Ok(b) => b,
         Err(e) => {
             return Err(ScraperError::from(format!(
@@ -429,14 +467,98 @@ pub async fn run_scraper(
         .await
         .map_err(|e| ScraperError::from(format!("Failed to open page: {}", e)))?;
 
-    // Inject bot evasion scripts before navigating to prevent infinite CAPTCHAs
-    let evasion_script = r#"
-        Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-        window.navigator.chrome = { runtime: {} };
-        Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
-        Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
-    "#;
-    let _ = page.evaluate_on_new_document(evasion_script).await;
+    // Dynamically randomize WebGL based on timestamp so each proxy gets a different hardware profile
+    let hw_concurrency = [4, 8, 12, 16][(timestamp as usize) % 4];
+    let device_mem = [4, 8, 16, 32][(timestamp as usize) % 4];
+    
+    // Rotate GPU vendors to avoid WebGL static fingerprinting
+    let webgl_vendors = [
+        ("Google Inc. (NVIDIA)", "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)"),
+        ("Google Inc. (Intel)", "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"),
+        ("Google Inc. (AMD)", "ANGLE (AMD, AMD Radeon RX 6700 XT Direct3D11 vs_5_0 ps_5_0, D3D11)"),
+        ("Google Inc. (Apple)", "ANGLE (Apple, Apple M1 Pro, OpenGL 4.1)"),
+    ];
+    let gpu = webgl_vendors[(timestamp as usize) % webgl_vendors.len()];
+
+    let evasion_script = format!(r#"
+        // 1. Webdriver & Chrome runtime spoofing
+        Object.defineProperty(navigator, 'webdriver', {{ get: () => undefined }});
+        window.chrome = {{ runtime: {{}}, loadTimes: function(){{}}, csi: function(){{}}, app: {{}} }};
+        
+        // 2. Languages & Plugins
+        Object.defineProperty(navigator, 'languages', {{ get: () => ['en-US', 'en'] }});
+        
+        // 3. True Canvas Spoofing (Add microscopic invisible random noise to image data)
+        const originalToDataURL = HTMLCanvasElement.prototype.toDataURL;
+        HTMLCanvasElement.prototype.toDataURL = function() {{
+            const context = this.getContext('2d');
+            if (context) {{
+                const width = this.width;
+                const height = this.height;
+                const shift = {{
+                    r: Math.floor(Math.random() * 10) - 5,
+                    g: Math.floor(Math.random() * 10) - 5,
+                    b: Math.floor(Math.random() * 10) - 5
+                }};
+                context.fillStyle = `rgba(${{shift.r}},${{shift.g}},${{shift.b}},0.001)`;
+                context.fillRect(0, 0, width, height);
+            }}
+            return originalToDataURL.apply(this, arguments);
+        }};
+
+        // 4. Dynamic WebGL Spoofing
+        const getParameter = WebGLRenderingContext.prototype.getParameter;
+        WebGLRenderingContext.prototype.getParameter = function(parameter) {{
+            if (parameter === 37445) return '{0}';
+            if (parameter === 37446) return '{1}';
+            return getParameter.apply(this, arguments);
+        }};
+        
+        // 5. AudioContext Spoofing
+        if (window.OfflineAudioContext) {{
+            const originalGetChannelData = AudioBuffer.prototype.getChannelData;
+            AudioBuffer.prototype.getChannelData = function(channel) {{
+                const results = originalGetChannelData.apply(this, arguments);
+                for (let i = 0; i < results.length; i += 100) {{
+                    results[i] = results[i] + (Math.random() * 0.0000001);
+                }}
+                return results;
+            }};
+        }}
+
+        // 6. ChromeDriver fingerprint deletion
+        try {{
+            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
+            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
+            delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
+        }} catch(e) {{}}
+
+        // 7. Permissions API override
+        if (navigator.permissions && navigator.permissions.query) {{
+            const originalQuery = navigator.permissions.query;
+            navigator.permissions.query = (parameters) => (
+                parameters.name === 'notifications'
+                    ? Promise.resolve({{ state: Notification.permission }})
+                    : originalQuery(parameters)
+            );
+        }}
+
+        // 8. Battery API spoofing
+        Object.defineProperty(navigator, 'getBattery', {{
+            get: () => () => Promise.resolve({{
+                charging: true, chargingTime: 0,
+                dischargingTime: Infinity, level: 1,
+            }}),
+        }});
+
+        // 9. Hardware concurrency & device memory (Randomized)
+        Object.defineProperty(navigator, 'hardwareConcurrency', {{ get: () => {2} }});
+        Object.defineProperty(navigator, 'deviceMemory', {{ get: () => {3} }});
+
+        // 10. Vendor override
+        Object.defineProperty(navigator, 'vendor', {{ get: () => 'Google Inc.' }});
+    "#, gpu.0, gpu.1, hw_concurrency, device_mem);
+    let _ = page.evaluate_on_new_document(evasion_script.as_str()).await;
 
     // Now safely navigate to Google
     let _ = page
@@ -491,23 +613,21 @@ pub async fn run_scraper(
         }
     });
 
-    let mut total_leads_found = 0;
-
-    for (idx, query) in queries.iter().enumerate() {
+    while current_query_idx < queries.len() {
+        let idx = current_query_idx;
+        let query = &queries[idx];
         emit_progress(idx + 1, queries.len(), total_leads_found);
         emit_log(
             &format!("Processing query {}/{} : {}", idx + 1, queries.len(), query),
             "info",
         );
 
-        let mut start = 0;
-        let mut page_num = 1;
-
         loop {
             // Check for pause/stop signals
             match rx.try_recv() {
                 Ok(ScraperCommand::Stop) => {
                     emit_log("Scraper stopped by user.", "warn");
+                    let _ = browser.close().await;
                     handler_task.abort();
                     frame_task.abort();
                     return Ok(());
@@ -522,6 +642,7 @@ pub async fn run_scraper(
                             }
                             ScraperCommand::Stop => {
                                 emit_log("Scraper stopped.", "warn");
+                                let _ = browser.close().await;
                                 handler_task.abort();
                                 frame_task.abort();
                                 return Ok(());
@@ -540,30 +661,100 @@ pub async fn run_scraper(
             );
             emit_log(&format!("Navigating to page {}...", page_num), "info");
 
-            if let Err(e) = page.goto(&search_url).await {
-                emit_log(&format!("Navigation error: {}. Retrying...", e), "error");
-                tokio::time::sleep(Duration::from_secs(2)).await;
-                continue;
+            let mut goto_success = false;
+            for _ in 0..3 {
+                if let Err(e) = page.goto(&search_url).await {
+                    emit_log(&format!("Navigation error: {}. Retrying...", e), "error");
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                } else {
+                    goto_success = true;
+                    break;
+                }
+            }
+
+            if !goto_success {
+                emit_log("Failed to navigate 3 times. Rotating proxy and restarting browser...", "error");
+                frame_task.abort();
+                handler_task.abort();
+                {
+                    let state = app.state::<ScraperState>();
+                    let mut p_lock = state.page.lock().await;
+                    *p_lock = None;
+                }
+                proxy_offset += 1;
+                continue 'browser_loop;
             }
 
             if let Err(e) = page.wait_for_navigation().await {
                 emit_log(
-                    &format!(
-                        "Wait for navigation timed out (safe to ignore if page loaded): {}",
-                        e
-                    ),
+                    &format!("Wait for navigation timed out (safe to ignore if page loaded): {}", e),
                     "warn",
                 );
             }
 
-            // HUMAN BEHAVIOR EVASION: Randomly scroll down the page slowly to mimic reading
+            let is_hard_block = page.evaluate("document.body.innerText.includes('Our systems have detected unusual traffic') && document.querySelector('form#captcha-form') === null").await
+                .ok()
+                .and_then(|r| r.value().and_then(|v| v.as_bool()))
+                .unwrap_or(false);
+
+            if is_hard_block {
+                emit_log("Google Hard Block (IP ban) detected. Rotating proxy and restarting browser...", "error");
+                let _ = browser.close().await;
+                frame_task.abort();
+                handler_task.abort();
+                {
+                    let state = app.state::<ScraperState>();
+                    let mut p_lock = state.page.lock().await;
+                    *p_lock = None;
+                }
+                proxy_offset += 1;
+                continue 'browser_loop;
+            }
+
+            use chromiumoxide::cdp::browser_protocol::input::{
+    DispatchMouseEventParams, DispatchMouseEventType, MouseButton, SetIgnoreInputEventsParams,
+};
+            
+            // Lock inputs so the user cannot click while scraping
+            let ignore_input = SetIgnoreInputEventsParams::builder().ignore(true).build().unwrap();
+            let _ = page.execute(ignore_input).await;
+
+            // HUMAN BEHAVIOR EVASION: Randomly scroll down the page and move mouse to mimic reading
             let scroll_script = r#"
                 (async () => {
+                    // Simulate curved mouse movements
+                    const drawMousePath = () => {
+                        let x = Math.random() * window.innerWidth;
+                        let y = Math.random() * window.innerHeight;
+                        const steps = 10 + Math.floor(Math.random() * 10);
+                        
+                        for(let i = 0; i < steps; i++) {
+                            setTimeout(() => {
+                                // Add slight curve/noise to movement
+                                x += (Math.random() - 0.5) * 50;
+                                y += (Math.random() - 0.5) * 50;
+                                
+                                // Dispatch mouse event
+                                const event = new MouseEvent('mousemove', {
+                                    view: window,
+                                    bubbles: true,
+                                    cancelable: true,
+                                    clientX: x,
+                                    clientY: y
+                                });
+                                document.dispatchEvent(event);
+                            }, i * 50);
+                        }
+                    };
+                
                     let totalHeight = 0;
                     let distance = 100 + Math.random() * 50;
                     let timer = setInterval(() => {
                         window.scrollBy(0, distance);
                         totalHeight += distance;
+                        
+                        if (Math.random() > 0.7) drawMousePath();
+                        
                         if(totalHeight >= document.body.scrollHeight / 2 || totalHeight > 3000){
                             clearInterval(timer);
                         }
@@ -572,43 +763,522 @@ pub async fn run_scraper(
             "#;
             let _ = page.evaluate(scroll_script).await;
 
-            // Wait while scrolling happens
-            let now = std::time::SystemTime::now()
+            // Smart human-like pacing: vary delays based on how many pages we've scraped
+            total_pages_scraped += 1;
+            let rand_seed = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .as_millis() as u64;
-            let read_delay = 2000 + (now % 3000); // 2-5 seconds
-            tokio::time::sleep(Duration::from_millis(read_delay)).await;
+            let base_delay = 3000 + (rand_seed % 4000); // 3-7 seconds base "reading" delay
+            tokio::time::sleep(Duration::from_millis(base_delay)).await;
+
+            // Every 5 pages: take a longer "reading break" (15-30s)
+            if total_pages_scraped % 5 == 0 && total_pages_scraped > 0 {
+                let break_secs = 15 + (rand_seed % 16); // 15-30 seconds
+                emit_log(&format!("Reading break ({:.0}s) to mimic human pacing...", break_secs), "info");
+                tokio::time::sleep(Duration::from_secs(break_secs)).await;
+            }
+            // Every 15 pages: take a "coffee break" (60-120s)
+            if total_pages_scraped % 15 == 0 && total_pages_scraped > 0 {
+                let break_secs = 60 + (rand_seed % 61); // 60-120 seconds
+                emit_log(&format!("Coffee break ({:.0}s) to avoid detection...", break_secs), "info");
+                tokio::time::sleep(Duration::from_secs(break_secs)).await;
+            }
+            // Every 50 pages: take a "session break" (5-10 min)
+            if total_pages_scraped % 50 == 0 && total_pages_scraped > 0 {
+                let break_secs = 300 + (rand_seed % 301); // 5-10 minutes
+                emit_log(&format!("Session break ({:.0}s) to reset Google's rate counter...", break_secs / 60), "info");
+                tokio::time::sleep(Duration::from_secs(break_secs)).await;
+            }
 
             // Continuous CAPTCHA check loop (handles multiple consecutive CAPTCHAs)
             loop {
-                if page.find_element("form#captcha-form").await.is_ok() {
-                    emit_log(
-                        "CAPTCHA detected! Please solve it in the canvas view.",
-                        "error",
-                    );
-                    let _ = app.emit("captcha_detected", ());
+                // Check for Google's /sorry CAPTCHA page OR embedded captcha-form
+                let is_sorry_page = if let Ok(url_val) = page.evaluate("window.location.href").await {
+                    url_val.value()
+                        .and_then(|v| v.as_str().map(|s| s.contains("/sorry")))
+                        .unwrap_or(false)
+                } else {
+                    false
+                };
 
-                    loop {
-                        tokio::select! {
-                            _ = tokio::time::sleep(Duration::from_secs(3)) => {
-                                if page.find_element("form#captcha-form").await.is_err() {
-                                    emit_log("CAPTCHA submitted. Waiting for next page to load...", "success");
-                                    // Wait for the actual search results page (or a second CAPTCHA) to load
-                                    tokio::time::sleep(Duration::from_secs(5)).await;
-                                    break;
+                let has_captcha_form = page.find_element("form#captcha-form").await.is_ok();
+
+                if is_sorry_page || has_captcha_form {
+                    emit_log(
+                        "CAPTCHA detected! Attempting auto-dismiss...",
+                        "warn",
+                    );
+
+
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+
+                    // ── SETUP BROWSER CONSOLE LOGGING ──
+                    if let Ok(mut console_events) = page.event_listener::<chromiumoxide::cdp::js_protocol::runtime::EventConsoleApiCalled>().await {
+                        tokio::spawn(async move {
+                            use futures::StreamExt;
+                            while let Some(ev) = console_events.next().await {
+                                if matches!(ev.r#type, chromiumoxide::cdp::js_protocol::runtime::ConsoleApiCalledType::Error) {
+                                    println!("[BROWSER CONSOLE ERROR] {:?}", ev.args);
                                 }
                             }
-                            cmd_opt = rx.recv() => {
-                                if let Some(ScraperCommand::Stop) = cmd_opt {
-                                    emit_log("Scraper stopped.", "warn");
-                                    handler_task.abort();
-                                    frame_task.abort();
-                                    return Ok(());
+                        });
+                    }
+
+                    // ── PHASE 2: NATIVE CDP IFRAME CLICK (DOM.getContentQuads) ──
+                    emit_log("Searching for reCAPTCHA checkbox using CDP Node resolution...", "info");
+                    
+                    let mut click_result = "no_recaptcha_found".to_string();
+                    
+                    if let Ok(iframe_el) = page.find_element("iframe[name^=\"a-\"], iframe[src*=\"recaptcha/api2/anchor\"]").await {
+                        emit_log("Found checkbox iframe. Resolving content document...", "info");
+                        
+                        if let Ok(desc) = iframe_el.description().await {
+                            if let Some(content_doc) = desc.content_document {
+                                // Find the checkbox natively inside the iframe's DOM
+                                let query = chromiumoxide::cdp::browser_protocol::dom::QuerySelectorParams::builder()
+                                    .node_id(content_doc.node_id)
+                                    .selector("#recaptcha-anchor")
+                                    .build()
+                                    .unwrap();
+                                
+                                if let Ok(res) = page.execute(query).await {
+                                    let checkbox_node_id = res.result.node_id;
+                                    
+                                    // Get its absolute position on the main screen!
+                                    let quads = chromiumoxide::cdp::browser_protocol::dom::GetContentQuadsParams::builder()
+                                        .node_id(checkbox_node_id)
+                                        .build();
+                                        
+                                    if let Ok(quads_res) = page.execute(quads).await {
+                                        if !quads_res.result.quads.is_empty() {
+                                            let q = quads_res.result.quads[0].inner();
+                                            if q.len() == 8 {
+                                                let x = (q[0] + q[2] + q[4] + q[6]) / 4.0;
+                                                let y = (q[1] + q[3] + q[5] + q[7]) / 4.0;
+                                                
+                                                emit_log(&format!("Native Checkbox coordinate resolved: ({}, {}). Waiting for CAPTCHA scripts to initialize...", x, y), "info");
+                                                tokio::time::sleep(Duration::from_millis(2500)).await;
+                                                
+                                                let pt = chromiumoxide::layout::Point::new(x, y);
+                                                let _ = page.move_mouse(pt.clone()).await;
+                                                tokio::time::sleep(Duration::from_millis(50)).await;
+                                                let _ = page.click(pt).await;
+
+                                                // Fallback: V8 Native Click
+                                                let resolve = chromiumoxide::cdp::browser_protocol::dom::ResolveNodeParams::builder()
+                                                    .node_id(checkbox_node_id)
+                                                    .build();
+                                                if let Ok(res) = page.execute(resolve).await {
+                                                    if let Some(obj_id) = res.result.object.object_id {
+                                                        let call = chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams::builder()
+                                                            .object_id(obj_id)
+                                                            .function_declaration("function() { this.click(); }")
+                                                            .build()
+                                                            .unwrap();
+                                                        let _ = page.execute(call).await;
+                                                        emit_log("Executed V8 native .click() fallback on checkbox", "info");
+                                                    }
+                                                }
+                                                
+                                                click_result = "clicked_iframe".to_string();
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+
+                    emit_log(&format!("Auto-dismiss attempt result: {}", click_result), "info");
+                    
+                    tokio::time::sleep(Duration::from_secs(4)).await; // Wait to see if it solves immediately
+
+                    // Check if CAPTCHA is solved or if it triggered the Audio/Image challenge
+                    let challenge_script = r#"
+                        (document.querySelector('iframe[name^="c-"]') !== null) || 
+                        (document.body.innerHTML.includes('rc-imageselect-desc'))
+                    "#;
+                    let is_challenge = page.evaluate(challenge_script).await
+                        .ok()
+                        .and_then(|r| r.value().and_then(|v| v.as_bool()))
+                        .unwrap_or(false);
+
+                    if !is_challenge && click_result == "clicked_iframe" {
+                        emit_log("CAPTCHA auto-dismissed successfully!", "success");
+                        break;
+                    }
+
+                    // ── PHASE 3: AUDIO SOLVER ATTEMPT (NATIVE CDP) ──
+                    emit_log("Auto-dismiss failed. Attempting Audio CAPTCHA solve...", "warn");
+                    
+                    if let Ok(challenge_iframe) = page.find_element("iframe[name^=\"c-\"], iframe[src*=\"recaptcha/api2/bframe\"]").await {
+                        if let Ok(desc) = challenge_iframe.description().await {
+                            if let Some(content_doc) = desc.content_document {
+                                let query = chromiumoxide::cdp::browser_protocol::dom::QuerySelectorParams::builder()
+                                    .node_id(content_doc.node_id)
+                                    .selector("button#recaptcha-audio-button, div.rc-button-audio, button[title*=\"audio\" i]")
+                                    .build()
+                                    .unwrap();
+                                    
+                                if let Ok(res) = page.execute(query).await {
+                                    let audio_btn_node_id = res.result.node_id;
+                                    
+                                    let quads = chromiumoxide::cdp::browser_protocol::dom::GetContentQuadsParams::builder()
+                                        .node_id(audio_btn_node_id)
+                                        .build();
+                                        
+                                    if let Ok(quads_res) = page.execute(quads).await {
+                                        if !quads_res.result.quads.is_empty() {
+                                            let q = quads_res.result.quads[0].inner();
+                                            if q.len() == 8 {
+                                                let x = (q[0] + q[2] + q[4] + q[6]) / 4.0;
+                                                let y = (q[1] + q[3] + q[5] + q[7]) / 4.0;
+                                                
+                                                emit_log(&format!("Native Audio Button coordinate resolved: ({}, {}). Waiting before click...", x, y), "info");
+                                                tokio::time::sleep(Duration::from_millis(2000)).await;
+                                                
+                                                let pt = chromiumoxide::layout::Point::new(x, y);
+                                                let _ = page.move_mouse(pt.clone()).await;
+                                                tokio::time::sleep(Duration::from_millis(50)).await;
+                                                let _ = page.click(pt).await;
+
+                                                // Fallback: V8 Native Click
+                                                let resolve = chromiumoxide::cdp::browser_protocol::dom::ResolveNodeParams::builder()
+                                                    .node_id(audio_btn_node_id)
+                                                    .build();
+                                                if let Ok(res) = page.execute(resolve).await {
+                                                    if let Some(obj_id) = res.result.object.object_id {
+                                                        let call = chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams::builder()
+                                                            .object_id(obj_id)
+                                                            .function_declaration("function() { this.click(); }")
+                                                            .build()
+                                                            .unwrap();
+                                                        let _ = page.execute(call).await;
+                                                        emit_log("Executed V8 native .click() fallback on audio button", "info");
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    tokio::time::sleep(Duration::from_secs(3)).await;
+
+                    let mut audio_solved = false;
+                    for attempt in 1..=3 {
+                        emit_log(&format!("--- Audio Solve Attempt {}/3 ---", attempt), "info");
+
+                        // Extract the audio source URL
+                        let extract_audio_url_script = r#"
+                            (async () => {
+                                const challengeIframes = document.querySelectorAll('iframe[name^="c-"], iframe[src*="recaptcha/api2/bframe"]');
+                                if (challengeIframes.length > 0) {
+                                    try {
+                                        const doc = challengeIframes[0].contentDocument || challengeIframes[0].contentWindow.document;
+                                        const audioTag = doc.querySelector('audio');
+                                        if (audioTag && audioTag.src) return audioTag.src;
+                                        
+                                        const dlLink = doc.querySelector('.rc-audiochallenge-tdownload-link');
+                                        if (dlLink && dlLink.href) return dlLink.href;
+                                    } catch (e) {
+                                        console.error("Iframe access blocked:", e);
+                                    }
+                                }
+                                
+                                // Fallback: check top-level document just in case it's exposed
+                                const topAudioTag = document.querySelector('audio');
+                                if (topAudioTag && topAudioTag.src) return topAudioTag.src;
+                                const topDlLink = document.querySelector('.rc-audiochallenge-tdownload-link');
+                                if (topDlLink && topDlLink.href) return topDlLink.href;
+                                
+                                return 'not_found';
+                            })()
+                        "#;
+                        
+                        let audio_url_result = page.evaluate(extract_audio_url_script).await;
+
+                        if let Ok(val) = audio_url_result {
+                            if let Some(url) = val.value().and_then(|v| v.as_str()) {
+                                if url.starts_with("http") && !url.contains("not_found") {
+                                    emit_log("Audio URL found! Downloading and transcribing...", "info");
+                                    
+                                    match crate::audio_solver::solve_audio_challenge(url).await {
+                                        Ok(transcription) => {
+                                            emit_log(&format!("Transcription complete: {}", transcription), "success");
+                                            
+                                            // ── PHASE 5: INJECT AUDIO TEXT NATIVELY VIA CDP ──
+                                            if let Ok(challenge_iframe) = page.find_element("iframe[name^=\"c-\"], iframe[src*=\"recaptcha/api2/bframe\"]").await {
+                                                if let Ok(desc) = challenge_iframe.description().await {
+                                                    if let Some(content_doc) = desc.content_document {
+                                                        
+                                                        // 1. Find the input box inside the iframe
+                                                        let input_query = chromiumoxide::cdp::browser_protocol::dom::QuerySelectorParams::builder()
+                                                            .node_id(content_doc.node_id)
+                                                            .selector("#audio-response")
+                                                            .build()
+                                                            .unwrap();
+                                                            
+                                                        if let Ok(res) = page.execute(input_query).await {
+                                                            let input_node_id = res.result.node_id;
+                                                            
+                                                            // 2. Focus the input box natively by clicking it
+                                                            let quads = chromiumoxide::cdp::browser_protocol::dom::GetContentQuadsParams::builder()
+                                                                .node_id(input_node_id)
+                                                                .build();
+                                                            if let Ok(quads_res) = page.execute(quads).await {
+                                                                if !quads_res.result.quads.is_empty() {
+                                                                    let q = quads_res.result.quads[0].inner();
+                                                                    let x = (q[0] + q[2] + q[4] + q[6]) / 4.0;
+                                                                    let y = (q[1] + q[3] + q[5] + q[7]) / 4.0;
+                                                                    let pt = chromiumoxide::layout::Point::new(x, y);
+                                                                    let _ = page.move_mouse(pt.clone()).await;
+                                                                    tokio::time::sleep(Duration::from_millis(50)).await;
+                                                                    let _ = page.click(pt).await;
+                                                                    emit_log("Natively clicked #audio-response to focus it", "info");
+                                                                }
+                                                            }
+
+                                                            let focus_cmd = chromiumoxide::cdp::browser_protocol::dom::FocusParams::builder()
+                                                                .node_id(input_node_id)
+                                                                .build();
+                                                            let _ = page.execute(focus_cmd).await;
+                                                            tokio::time::sleep(Duration::from_millis(200)).await;
+                                                            
+                                                            // 3. Type the text using native Keyboard events
+                                                            for ch in transcription.chars() {
+                                                                let ch_str = ch.to_string();
+                                                                let char_event = chromiumoxide::cdp::browser_protocol::input::DispatchKeyEventParams::builder()
+                                                                    .r#type(chromiumoxide::cdp::browser_protocol::input::DispatchKeyEventType::Char)
+                                                                    .text(ch_str.clone())
+                                                                    .unmodified_text(ch_str)
+                                                                    .build()
+                                                                    .unwrap();
+                                                                let _ = page.execute(char_event).await;
+                                                                tokio::time::sleep(Duration::from_millis(30)).await; // Human typing delay
+                                                            }
+                                                            
+                                                            // 3.5 Fallback: Native CDP SetNodeValue
+                                                            let set_value = chromiumoxide::cdp::browser_protocol::dom::SetNodeValueParams::builder()
+                                                                .node_id(input_node_id)
+                                                                .value(transcription.clone())
+                                                                .build()
+                                                                .unwrap();
+                                                            match page.execute(set_value).await {
+                                                                Ok(_) => emit_log("Executed SetNodeValue fallback", "info"),
+                                                                Err(e) => emit_log(&format!("SetNodeValue failed: {:?}", e), "warn"),
+                                                            }
+                                                            
+                                                            // 3.6 Fallback: Native CDP SetAttributeValue
+                                                            let set_attr = chromiumoxide::cdp::browser_protocol::dom::SetAttributeValueParams::builder()
+                                                                .node_id(input_node_id)
+                                                                .name("value")
+                                                                .value(transcription.clone())
+                                                                .build()
+                                                                .unwrap();
+                                                            let _ = page.execute(set_attr).await;
+
+                                                            // 3.7 Fallback: Native CDP InsertText
+                                                            let insert_text = chromiumoxide::cdp::browser_protocol::input::InsertTextParams::builder()
+                                                                .text(transcription.clone())
+                                                                .build()
+                                                                .unwrap();
+                                                            let _ = page.execute(insert_text).await;
+                                                            
+                                                            tokio::time::sleep(Duration::from_millis(300)).await;
+
+                                                            // V8 Native fallback for input value
+                                                            let resolve = chromiumoxide::cdp::browser_protocol::dom::ResolveNodeParams::builder()
+                                                                .node_id(input_node_id)
+                                                                .build();
+                                                            match page.execute(resolve).await {
+                                                                Ok(res) => {
+                                                                    if let Some(obj_id) = res.result.object.object_id {
+                                                                        let call = chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams::builder()
+                                                                            .object_id(obj_id)
+                                                                            .function_declaration(&format!("function() {{ this.value = \"{}\"; this.dispatchEvent(new Event('input', {{ bubbles: true }})); this.dispatchEvent(new Event('change', {{ bubbles: true }})); return 'success'; }}", transcription.replace("\"", "\\\"")))
+                                                                            .build()
+                                                                            .unwrap();
+                                                                        match page.execute(call).await {
+                                                                            Ok(call_res) => {
+                                                                                emit_log(&format!("Executed V8 fallback to set #audio-response value. Result: {:?}", call_res.result), "info");
+                                                                            }
+                                                                            Err(e) => {
+                                                                                emit_log(&format!("V8 fallback execution error: {:?}", e), "error");
+                                                                            }
+                                                                        }
+                                                                    } else {
+                                                                        emit_log("V8 fallback ResolveNode returned no object_id", "warn");
+                                                                    }
+                                                                }
+                                                                Err(e) => {
+                                                                    emit_log(&format!("V8 fallback ResolveNode error: {:?}", e), "error");
+                                                                }
+                                                            }
+                                                            
+                                                            // 4. Send Enter to verify
+                                                            let enter_down = chromiumoxide::cdp::browser_protocol::input::DispatchKeyEventParams::builder()
+                                                                .r#type(chromiumoxide::cdp::browser_protocol::input::DispatchKeyEventType::KeyDown)
+                                                                .key("Enter")
+                                                                .text("\r")
+                                                                .unmodified_text("\r")
+                                                                .build()
+                                                                .unwrap();
+                                                            let enter_up = chromiumoxide::cdp::browser_protocol::input::DispatchKeyEventParams::builder()
+                                                                .r#type(chromiumoxide::cdp::browser_protocol::input::DispatchKeyEventType::KeyUp)
+                                                                .key("Enter")
+                                                                .build()
+                                                                .unwrap();
+                                                                
+                                                            let _ = page.execute(enter_down).await;
+                                                            let _ = page.execute(enter_up).await;
+
+                                                            // 5. Find verify button and click it natively as a fallback
+                                                            let verify_query = chromiumoxide::cdp::browser_protocol::dom::QuerySelectorParams::builder()
+                                                                .node_id(content_doc.node_id)
+                                                                .selector("#recaptcha-verify-button")
+                                                                .build()
+                                                                .unwrap();
+                                                            if let Ok(v_res) = page.execute(verify_query).await {
+                                                                let verify_btn_node_id = v_res.result.node_id;
+                                                                let quads = chromiumoxide::cdp::browser_protocol::dom::GetContentQuadsParams::builder()
+                                                                    .node_id(verify_btn_node_id)
+                                                                    .build();
+                                                                if let Ok(quads_res) = page.execute(quads).await {
+                                                                    if !quads_res.result.quads.is_empty() {
+                                                                        let q = quads_res.result.quads[0].inner();
+                                                                        let x = (q[0] + q[2] + q[4] + q[6]) / 4.0;
+                                                                        let y = (q[1] + q[3] + q[5] + q[7]) / 4.0;
+                                                                        let pt = chromiumoxide::layout::Point::new(x, y);
+                                                                        let _ = page.move_mouse(pt.clone()).await;
+                                                                        tokio::time::sleep(Duration::from_millis(50)).await;
+                                                                        let _ = page.click(pt).await;
+                                                                    }
+                                                                }
+                                                                // Fallback: V8 Native Click verify
+                                                                let resolve = chromiumoxide::cdp::browser_protocol::dom::ResolveNodeParams::builder()
+                                                                    .node_id(verify_btn_node_id)
+                                                                    .build();
+                                                                match page.execute(resolve).await {
+                                                                    Ok(res) => {
+                                                                        if let Some(obj_id) = res.result.object.object_id {
+                                                                            let call = chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams::builder()
+                                                                                .object_id(obj_id)
+                                                                                .function_declaration("function() { this.click(); return 'success'; }")
+                                                                                .build()
+                                                                                .unwrap();
+                                                                            match page.execute(call).await {
+                                                                                Ok(call_res) => {
+                                                                                    emit_log(&format!("Executed V8 fallback click on verify button. Result: {:?}", call_res.result), "info");
+                                                                                }
+                                                                                Err(e) => {
+                                                                                    emit_log(&format!("V8 fallback click execution error: {:?}", e), "error");
+                                                                                }
+                                                                            }
+                                                                        } else {
+                                                                            emit_log("V8 fallback ResolveNode for verify returned no object_id", "warn");
+                                                                        }
+                                                                    }
+                                                                    Err(e) => {
+                                                                        emit_log(&format!("V8 fallback ResolveNode for verify error: {:?}", e), "error");
+                                                                    }
+                                                                }
+                                                            }
+                                                            
+                                                            emit_log("Native typing and submit complete.", "success");
+                                                        } else {
+                                                            emit_log("Could not resolve #audio-response input natively", "error");
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        Err(e) => {
+                                            emit_log(&format!("Audio solve failed: {:?}", e), "error");
+                                        }
+                                    }
+                                } else {
+                                    emit_log("Could not extract audio URL (Cross-Origin restricted).", "warn");
+                                }
+                            }
+                        }
+
+                        // Wait for Google's verification request to finish
+                        tokio::time::sleep(Duration::from_secs(4)).await;
+
+                        // Check if audio solved it by seeing if CAPTCHA is still on page
+                        let still_captcha = if let Ok(url_val) = page.evaluate("window.location.href").await {
+                            let url = url_val.value()
+                                .and_then(|v| v.as_str().map(String::from))
+                                .unwrap_or_default();
+                            url.contains("/sorry") || page.find_element("form#captcha-form").await.is_ok()
+                        } else {
+                            true
+                        };
+
+                        if !still_captcha {
+                            emit_log("CAPTCHA solved via Audio!", "success");
+                            tokio::time::sleep(Duration::from_secs(3)).await;
+                            audio_solved = true;
+                            break;
+                        } else {
+                            // If still captcha, try to click the reload button for a new challenge
+                            if attempt < 3 {
+                                emit_log("Audio challenge rejected. Clicking reload button for a new challenge...", "warn");
+                                if let Ok(challenge_iframe) = page.find_element("iframe[name^=\"c-\"], iframe[src*=\"recaptcha/api2/bframe\"]").await {
+                                    if let Ok(desc) = challenge_iframe.description().await {
+                                        if let Some(content_doc) = desc.content_document {
+                                            let reload_query = chromiumoxide::cdp::browser_protocol::dom::QuerySelectorParams::builder()
+                                                .node_id(content_doc.node_id)
+                                                .selector("#recaptcha-reload-button")
+                                                .build()
+                                                .unwrap();
+                                            if let Ok(r_res) = page.execute(reload_query).await {
+                                                let resolve = chromiumoxide::cdp::browser_protocol::dom::ResolveNodeParams::builder()
+                                                    .node_id(r_res.result.node_id)
+                                                    .build();
+                                                if let Ok(res) = page.execute(resolve).await {
+                                                    if let Some(obj_id) = res.result.object.object_id {
+                                                        let call = chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams::builder()
+                                                            .object_id(obj_id)
+                                                            .function_declaration("function() { this.click(); }")
+                                                            .build()
+                                                            .unwrap();
+                                                        let _ = page.execute(call).await;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                // Give it time to load the new audio challenge
+                                tokio::time::sleep(Duration::from_secs(3)).await;
+                            }
+                        }
+                    }
+
+                    if audio_solved {
+                        break;
+                    }
+
+                    // ── FALLBACK: PROXY ROTATION ──
+                    emit_log(
+                        "Audio solver failed or CAPTCHA is stuck. Treating as hard block. Rotating proxy...",
+                        "error",
+                    );
+                    
+                    let _ = browser.close().await;
+                    frame_task.abort();
+                    handler_task.abort();
+                    {
+                        let state = app.state::<ScraperState>();
+                        let mut p_lock = state.page.lock().await;
+                        *p_lock = None;
+                    }
+                    proxy_offset += 1;
+                    continue 'browser_loop;
                 } else {
                     // No CAPTCHA detected, safe to proceed with extraction!
                     break;
@@ -752,11 +1422,30 @@ pub async fn run_scraper(
                             }
                         }
                     } else {
-                        emit_log(
-                            "No leads extracted on this page. Reached end of results.",
-                            "warn",
-                        );
-                        break;
+                        let is_end = page.evaluate("document.body.innerText.includes('did not match any documents')").await
+                            .ok()
+                            .and_then(|r| r.value().and_then(|v| v.as_bool()))
+                            .unwrap_or(false);
+                            
+                        if is_end || page_num > 15 {
+                            emit_log(
+                                "No more results found (reached end). Moving to next query.",
+                                "warn",
+                            );
+                            break;
+                        } else {
+                            emit_log("Possible soft block (no results). Rotating proxy...", "error");
+                            let _ = browser.close().await;
+                            frame_task.abort();
+                            handler_task.abort();
+                            {
+                                let state = app.state::<ScraperState>();
+                                let mut p_lock = state.page.lock().await;
+                                *p_lock = None;
+                            }
+                            proxy_offset += 1;
+                            continue 'browser_loop;
+                        }
                     }
                 }
             }
@@ -781,6 +1470,10 @@ pub async fn run_scraper(
             }
         }
 
+        current_query_idx += 1;
+        start = 0;
+        page_num = 1;
+
         // HUMAN BEHAVIOR EVASION: Large random delay between entirely new queries
         if idx < queries.len() - 1 {
             emit_log("Human emulation: Resting before next query...", "info");
@@ -793,17 +1486,18 @@ pub async fn run_scraper(
         }
     }
 
+        let _ = browser.close().await;
+        frame_task.abort();
+        handler_task.abort();
+        {
+            let state = app.state::<ScraperState>();
+            let mut p_lock = state.page.lock().await;
+            *p_lock = None;
+        }
+    } // end 'browser_loop
+
     emit_log("Scraping completed for all queries.", "success");
     let _ = app.emit("scraper_finished", ());
-
-    // Cleanup
-    frame_task.abort();
-    handler_task.abort();
-    {
-        let state = app.state::<ScraperState>();
-        let mut p_lock = state.page.lock().await;
-        *p_lock = None;
-    }
 
     Ok(())
 }

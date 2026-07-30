@@ -37,6 +37,8 @@ export const LeadsTabulatorTable: React.FC<Props> = ({
         field: 'company_name',
         frozen: true,
         minWidth: 220,
+        headerFilter: 'input',
+        headerFilterPlaceholder: 'Filter company...',
         formatter: (cell) => {
           const row = cell.getRow().getData() as LeadItem;
           const website = row.website || '#';
@@ -58,6 +60,8 @@ export const LeadsTabulatorTable: React.FC<Props> = ({
         title: 'Contact',
         field: 'contact',
         minWidth: 150,
+        headerFilter: 'input',
+        headerFilterPlaceholder: 'Filter contact...',
         formatter: (cell) => {
           const val = cell.getValue();
           return val ? `<span class="font-mono text-xs text-navy">${val}</span>` : `<span class="text-navy-faint">-</span>`;
@@ -119,6 +123,8 @@ export const LeadsTabulatorTable: React.FC<Props> = ({
         title: 'Email',
         field: 'email',
         minWidth: 200,
+        headerFilter: 'input',
+        headerFilterPlaceholder: 'Filter email (e.g. gmail)...',
         formatter: (cell) => {
           const val = cell.getValue();
           return val

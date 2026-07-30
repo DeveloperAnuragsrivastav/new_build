@@ -22,7 +22,7 @@ import telemetryRoutes from './routes/telemetry.js';
 import updaterRoutes from './routes/updater.js';
 
 const app = express();
-const PORT = parseInt(process.env.PORT || '3001');
+const PORT = parseInt(process.env.PORT || '3333');
 
 // ---- Middleware ----
 app.use(cors());
