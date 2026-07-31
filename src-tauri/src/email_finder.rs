@@ -68,7 +68,7 @@ fn get_api_client() -> (Client, String) {
     let config = AppConfig::load();
     let api_url = config
         .api_base_url
-        .unwrap_or_else(|| "http://localhost:3001".to_string());
+        .unwrap_or_else(|| "http://localhost:3333".to_string());
     (Client::new(), api_url)
 }
 
