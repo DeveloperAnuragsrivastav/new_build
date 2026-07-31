@@ -604,9 +604,10 @@ fn get_dir_size(path: &std::path::Path) -> u64 {
 
 #[tauri::command]
 async fn download_chromium(app: AppHandle) -> Result<String, String> {
-    use chromiumoxide_fetcher::{BrowserFetcher, BrowserFetcherOptions};
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::Arc;
+    use tauri::Emitter;
+    use tokio::io::AsyncWriteExt;
+    use futures::StreamExt;
+    use std::path::PathBuf;
 
     let browser_dir = dirs::data_local_dir()
         .unwrap_or_else(|| std::env::current_dir().unwrap())
@@ -615,63 +616,44 @@ async fn download_chromium(app: AppHandle) -> Result<String, String> {
     std::fs::create_dir_all(&browser_dir)
         .map_err(|e| format!("Failed to create directory: {}", e))?;
 
-    let options = BrowserFetcherOptions::builder()
-        .with_path(&browser_dir)
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    let fetcher = BrowserFetcher::new(options);
-    let is_done = Arc::new(AtomicBool::new(false));
-    let is_done_clone = is_done.clone();
-    let app_clone = app.clone();
-    let monitor_dir = browser_dir.clone();
-
-    // Spawn background task to monitor real-time file size & calculate percentage
-    tokio::task::spawn(async move {
-        let expected_archive_bytes = 145_000_000.0f64; // ~145 MB Chromium archive
-        while !is_done_clone.load(Ordering::Relaxed) {
-            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-
-            let current_bytes = get_dir_size(&monitor_dir);
-
-            if current_bytes > 0 {
-                let current_mb = (current_bytes as f64) / (1024.0 * 1024.0);
-
-                let (status_msg, percent) = if (current_bytes as f64) <= expected_archive_bytes {
-                    // Downloading phase (0 to 145 MB)
-                    let downloaded_mb = current_mb;
-                    let total_mb = 145.0f64;
-                    let pct = ((current_bytes as f64) / expected_archive_bytes) * 90.0;
-                    (
-                        format!(
-                            "Downloading Search Engine... {:.1} MB / {:.1} MB ({:.0}%)",
-                            downloaded_mb, total_mb, pct
-                        ),
-                        pct,
-                    )
-                } else {
-                    // Extracting & Installing phase (> 145 MB)
-                    let pct = 90.0 + ((current_mb - 145.0) / (300.0 - 145.0)) * 8.0;
-                    let clamped_pct = pct.min(98.0);
-                    (
-                        format!(
-                            "Extracting & Installing Search Engine... ({:.0}%)",
-                            clamped_pct
-                        ),
-                        clamped_pct,
-                    )
-                };
-
-                let _ = app_clone.emit(
-                    "download_progress",
-                    serde_json::json!({
-                        "status": status_msg,
-                        "percent": percent
-                    }),
-                );
-            }
+    let (platform_folder, zip_filename, exe_name) = if cfg!(target_os = "windows") {
+        if cfg!(target_arch = "x86_64") {
+            ("Win_x64", "chrome-win.zip", "chrome-win/chrome.exe")
+        } else {
+            ("Win", "chrome-win.zip", "chrome-win/chrome.exe")
         }
-    });
+    } else if cfg!(target_os = "linux") {
+        ("Linux_x64", "chrome-linux.zip", "chrome-linux/chrome")
+    } else if cfg!(target_os = "macos") {
+        if cfg!(target_arch = "aarch64") {
+            ("Mac_Arm", "chrome-mac.zip", "chrome-mac/Chromium.app/Contents/MacOS/Chromium")
+        } else {
+            ("Mac", "chrome-mac.zip", "chrome-mac/Chromium.app/Contents/MacOS/Chromium")
+        }
+    } else {
+        return Err("Unsupported platform".to_string());
+    };
+
+    let client = reqwest::Client::new();
+    let last_change_url = format!("https://storage.googleapis.com/chromium-browser-snapshots/{}/LAST_CHANGE", platform_folder);
+    
+    let revision = client.get(&last_change_url)
+        .send().await.map_err(|e| format!("Failed to fetch LAST_CHANGE: {}", e))?
+        .text().await.map_err(|e| format!("Failed to read LAST_CHANGE: {}", e))?
+        .trim().to_string();
+
+    let folder_path = browser_dir.join(&revision);
+    let archive_path = folder_path.with_extension("zip");
+    let executable_path = folder_path.join(exe_name);
+    
+    // Check if already installed
+    if tokio::fs::metadata(&executable_path).await.is_ok() {
+        let mut config = AppConfig::load();
+        config.browser_path = Some(executable_path.to_string_lossy().to_string());
+        config.setup_done = true;
+        let _ = config.save();
+        return Ok(executable_path.to_string_lossy().to_string());
+    }
 
     let _ = app.emit(
         "download_progress",
@@ -681,27 +663,87 @@ async fn download_chromium(app: AppHandle) -> Result<String, String> {
         }),
     );
 
-    let browser_info = match fetcher.fetch().await {
-        Ok(info) => {
-            is_done.store(true, Ordering::Relaxed);
-            info
+    let download_url = format!(
+        "https://storage.googleapis.com/chromium-browser-snapshots/{}/{}/{}",
+        platform_folder, revision, zip_filename
+    );
+
+    let mut res = client.get(&download_url).send().await.map_err(|e| e.to_string())?;
+    let total_size = res.content_length().unwrap_or(145_000_000) as f64;
+    
+    let mut file = tokio::fs::File::create(&archive_path).await.map_err(|e| e.to_string())?;
+    let mut downloaded = 0f64;
+    let mut last_emit = std::time::Instant::now();
+
+    let mut stream = res.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| e.to_string())?;
+        file.write_all(&chunk).await.map_err(|e| e.to_string())?;
+        downloaded += chunk.len() as f64;
+        
+        if last_emit.elapsed().as_millis() > 100 {
+            let downloaded_mb = downloaded / (1024.0 * 1024.0);
+            let total_mb = total_size / (1024.0 * 1024.0);
+            let percent = (downloaded / total_size) * 90.0;
+            
+            let _ = app.emit(
+                "download_progress",
+                serde_json::json!({
+                    "status": format!("Downloading Search Engine... {:.1} MB / {:.1} MB ({:.0}%)", downloaded_mb, total_mb, percent),
+                    "percent": percent
+                }),
+            );
+            last_emit = std::time::Instant::now();
         }
-        Err(e) => {
-            is_done.store(true, Ordering::Relaxed);
-            use std::error::Error;
-            let mut err_msg = format!("Download failed: {}", e);
-            let mut current = e.source();
-            while let Some(cause) = current {
-                err_msg.push_str(&format!("\nCaused by: {}", cause));
-                current = cause.source();
+    }
+    
+    file.flush().await.map_err(|e| e.to_string())?;
+    
+    let _ = app.emit("download_progress", serde_json::json!({ "status": "Extracting & Installing Search Engine... (95%)", "percent": 95.0 }));
+
+    // Extract using zip crate in a blocking thread
+    let archive_path_clone = archive_path.clone();
+    let folder_path_clone = folder_path.clone();
+    
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        let file = std::fs::File::open(&archive_path_clone).map_err(|e| e.to_string())?;
+        let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+        
+        for i in 0..archive.len() {
+            let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
+            let outpath = match file.enclosed_name() {
+                Some(path) => folder_path_clone.join(path),
+                None => continue,
+            };
+
+            if (*file.name()).ends_with('/') {
+                std::fs::create_dir_all(&outpath).map_err(|e| e.to_string())?;
+            } else {
+                if let Some(p) = outpath.parent() {
+                    if !p.exists() {
+                        std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+                    }
+                }
+                let mut outfile = std::fs::File::create(&outpath).map_err(|e| e.to_string())?;
+                std::io::copy(&mut file, &mut outfile).map_err(|e| e.to_string())?;
             }
-            eprintln!("{}", err_msg);
-            return Err(err_msg);
+            
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if let Some(mode) = file.unix_mode() {
+                    let _ = std::fs::set_permissions(&outpath, std::fs::Permissions::from_mode(mode));
+                }
+            }
         }
-    };
+        Ok(())
+    }).await.map_err(|e| e.to_string())??;
+
+    // cleanup zip
+    let _ = tokio::fs::remove_file(archive_path).await;
 
     let mut config = AppConfig::load();
-    config.browser_path = Some(browser_info.executable_path.to_string_lossy().to_string());
+    config.browser_path = Some(executable_path.to_string_lossy().to_string());
     config.setup_done = true;
     config
         .save()
@@ -715,7 +757,7 @@ async fn download_chromium(app: AppHandle) -> Result<String, String> {
         }),
     );
 
-    Ok(browser_info.executable_path.to_string_lossy().to_string())
+    Ok(executable_path.to_string_lossy().to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
