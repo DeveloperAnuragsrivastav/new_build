@@ -411,14 +411,15 @@ pub async fn run_scraper(
                 "--hide-crash-restore-window".to_string(),
             ];
 
-            let uas = [
-                "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-                "--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-                "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
-                "--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
-                "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-            ];
-            a.push(uas[(timestamp as usize) % uas.len()].to_string());
+            let os = std::env::consts::OS;
+            let ua = if os == "windows" {
+                "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+            } else if os == "macos" {
+                "--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+            } else {
+                "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+            };
+            a.push(ua.to_string());
 
             if headless {
                 a.push("--window-position=-10000,-10000".to_string());
@@ -477,19 +478,6 @@ pub async fn run_scraper(
         .await
         .map_err(|e| ScraperError::from(format!("Failed to open page: {}", e)))?;
 
-    // Dynamically randomize WebGL based on timestamp so each proxy gets a different hardware profile
-    let hw_concurrency = [4, 8, 12, 16][(timestamp as usize) % 4];
-    let device_mem = [4, 8, 16, 32][(timestamp as usize) % 4];
-    
-    // Rotate GPU vendors to avoid WebGL static fingerprinting
-    let webgl_vendors = [
-        ("Google Inc. (NVIDIA)", "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)"),
-        ("Google Inc. (Intel)", "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"),
-        ("Google Inc. (AMD)", "ANGLE (AMD, AMD Radeon RX 6700 XT Direct3D11 vs_5_0 ps_5_0, D3D11)"),
-        ("Google Inc. (Apple)", "ANGLE (Apple, Apple M1 Pro, OpenGL 4.1)"),
-    ];
-    let gpu = webgl_vendors[(timestamp as usize) % webgl_vendors.len()];
-
     let evasion_script = format!(r#"
         // 1. Webdriver & Chrome runtime spoofing
         Object.defineProperty(navigator, 'webdriver', {{ get: () => undefined }});
@@ -515,16 +503,8 @@ pub async fn run_scraper(
             }}
             return originalToDataURL.apply(this, arguments);
         }};
-
-        // 4. Dynamic WebGL Spoofing
-        const getParameter = WebGLRenderingContext.prototype.getParameter;
-        WebGLRenderingContext.prototype.getParameter = function(parameter) {{
-            if (parameter === 37445) return '{0}';
-            if (parameter === 37446) return '{1}';
-            return getParameter.apply(this, arguments);
-        }};
         
-        // 5. AudioContext Spoofing
+        // 4. AudioContext Spoofing
         if (window.OfflineAudioContext) {{
             const originalGetChannelData = AudioBuffer.prototype.getChannelData;
             AudioBuffer.prototype.getChannelData = function(channel) {{
@@ -536,14 +516,14 @@ pub async fn run_scraper(
             }};
         }}
 
-        // 6. ChromeDriver fingerprint deletion
+        // 5. ChromeDriver fingerprint deletion
         try {{
             delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
             delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
             delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
         }} catch(e) {{}}
 
-        // 7. Permissions API override
+        // 6. Permissions API override
         if (navigator.permissions && navigator.permissions.query) {{
             const originalQuery = navigator.permissions.query;
             navigator.permissions.query = (parameters) => (
@@ -553,7 +533,7 @@ pub async fn run_scraper(
             );
         }}
 
-        // 8. Battery API spoofing
+        // 7. Battery API spoofing
         Object.defineProperty(navigator, 'getBattery', {{
             get: () => () => Promise.resolve({{
                 charging: true, chargingTime: 0,
@@ -561,13 +541,9 @@ pub async fn run_scraper(
             }}),
         }});
 
-        // 9. Hardware concurrency & device memory (Randomized)
-        Object.defineProperty(navigator, 'hardwareConcurrency', {{ get: () => {2} }});
-        Object.defineProperty(navigator, 'deviceMemory', {{ get: () => {3} }});
-
-        // 10. Vendor override
+        // 8. Vendor override
         Object.defineProperty(navigator, 'vendor', {{ get: () => 'Google Inc.' }});
-    "#, gpu.0, gpu.1, hw_concurrency, device_mem);
+    "#);
     let _ = page.evaluate_on_new_document(evasion_script.as_str()).await;
 
     // Now safely navigate to Google
@@ -1488,6 +1464,7 @@ pub async fn run_scraper(
         current_query_idx += 1;
         start = 0;
         page_num = 1;
+        proxy_offset += 1; // Rotate proxy for the next query
 
         // HUMAN BEHAVIOR EVASION: Large random delay between entirely new queries
         if idx < queries.len() - 1 {
