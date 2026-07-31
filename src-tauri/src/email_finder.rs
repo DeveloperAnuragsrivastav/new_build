@@ -209,9 +209,12 @@ pub async fn run_email_finder(
 
     emit_log("Fetching leads from database...", "info");
 
-    // Fetch all leads
+    // Fetch all leads for this user
     let mut request = api_client.get(format!("{}/leads/get", api_url));
     request = request.query(&[("limit", "50000")]);
+    if !user_id_str.is_empty() {
+        request = request.query(&[("user_id", &user_id_str)]);
+    }
 
     let res = request.send().await.map_err(|e| e.to_string())?;
     let data: Value = res.json().await.map_err(|e| e.to_string())?;
@@ -230,8 +233,11 @@ pub async fn run_email_finder(
             || queries
                 .iter()
                 .any(|q| q.to_lowercase() == source_query.to_lowercase());
+        
+        let missing_email = email.is_empty() || email == "-";
+        let missing_contact = contact.is_empty() || contact == "-";
 
-        if matches_query && !website.is_empty() && (email.is_empty() || contact.is_empty()) {
+        if matches_query && !website.is_empty() && (missing_email || missing_contact) {
             missing_leads.push((website.to_string(), source_query.to_string()));
         }
     }

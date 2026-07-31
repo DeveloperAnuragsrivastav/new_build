@@ -776,7 +776,7 @@ pub async fn run_scraper(
             // Every 50 pages: take a "session break" (5-10 min)
             if total_pages_scraped % 50 == 0 && total_pages_scraped > 0 {
                 let break_secs = 300 + (rand_seed % 301); // 5-10 minutes
-                emit_log(&format!("Session break ({:.0}s) to reset Google's rate counter...", break_secs / 60), "info");
+                emit_log(&format!("Session break ({:.0}s) to reset Google's rate counter...", break_secs), "info");
                 tokio::time::sleep(Duration::from_secs(break_secs)).await;
             }
 
