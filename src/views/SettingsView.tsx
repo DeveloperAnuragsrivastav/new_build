@@ -3,7 +3,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { Settings, Server, Shield, CheckCircle2, RefreshCw } from 'lucide-react';
 
 export const SettingsView: React.FC = () => {
-  const [apiUrl, setApiUrl] = useState<string>('http://localhost:3001');
+  const [apiUrl, setApiUrl] = useState<string>('https://backend-central-api.onrender.com');
   const [testing, setTesting] = useState<boolean>(false);
   const [healthStatus, setHealthStatus] = useState<{ status: string; database: string } | null>(null);
 

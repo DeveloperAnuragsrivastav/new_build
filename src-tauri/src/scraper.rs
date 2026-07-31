@@ -5,6 +5,7 @@ use chromiumoxide::cdp::browser_protocol::page::{
 };
 use chromiumoxide::Page;
 use futures::StreamExt;
+use rand::seq::SliceRandom;
 use regex::Regex;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -321,6 +322,40 @@ pub async fn run_scraper(
     let mut start = 0;
     let mut page_num = 1;
 
+    let mut all_proxies_str = String::new();
+    let base_paths = [
+        "/Users/admin/Desktop/extension/dummy test",
+        ".",
+    ];
+    let file_names = ["proxies.txt", "proxi1.txt", "proxi2.txt", "proxi3.txt", "proxi4.txt"];
+    
+    for path in base_paths.iter() {
+        for file_name in file_names.iter() {
+            let full_path = std::path::Path::new(path).join(file_name);
+            if let Ok(content) = std::fs::read_to_string(full_path) {
+                all_proxies_str.push_str(&content);
+                all_proxies_str.push_str("\n");
+            }
+        }
+    }
+    
+    if all_proxies_str.trim().is_empty() {
+        if let Some(h) = dirs::home_dir() {
+            if let Ok(content) = std::fs::read_to_string(h.join(".lead_scraper").join("proxies.txt")) {
+                all_proxies_str.push_str(&content);
+            }
+        }
+    }
+
+    let mut proxy_list: Vec<String> = all_proxies_str
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty() && !l.starts_with("#"))
+        .collect();
+
+    // Shuffle the proxies so every job starts with a random proxy order
+    proxy_list.shuffle(&mut rand::rng());
+
     'browser_loop: while current_query_idx < queries.len() {
         emit_log("Initializing Lead Finder Chrome Engine...", "info");
 
@@ -333,6 +368,10 @@ pub async fn run_scraper(
             .unwrap_or_else(|| std::env::temp_dir())
             .join("lead_scraper_persistent_profile");
         std::fs::create_dir_all(&profile_dir).unwrap();
+        // Remove dangling lock file to prevent "Profile error occurred" popup on fast proxy rotations
+        let _ = std::fs::remove_file(profile_dir.join("SingletonLock"));
+        
+        let proxy_list_clone = proxy_list.clone();
 
         let mut builder = BrowserConfig::builder()
         .arg("--no-sandbox")
@@ -385,49 +424,20 @@ pub async fn run_scraper(
                 a.push("--window-position=-10000,-10000".to_string());
             }
 
-            let mut all_proxies_str = String::new();
-            let base_paths = [
-                "/Users/admin/Desktop/extension/dummy test",
-                ".",
-            ];
-            let file_names = ["proxies.txt", "proxi1.txt", "proxi2.txt", "proxi3.txt", "proxi4.txt"];
-            
-            for path in base_paths.iter() {
-                for file_name in file_names.iter() {
-                    let full_path = std::path::Path::new(path).join(file_name);
-                    if let Ok(content) = std::fs::read_to_string(full_path) {
-                        all_proxies_str.push_str(&content);
-                        all_proxies_str.push_str("\n");
-                    }
-                }
-            }
-            
-            if all_proxies_str.trim().is_empty() {
-                if let Some(h) = dirs::home_dir() {
-                    if let Ok(content) = std::fs::read_to_string(h.join(".lead_scraper").join("proxies.txt")) {
-                        all_proxies_str.push_str(&content);
-                    }
-                }
-            }
-
-            if !all_proxies_str.is_empty() {
-                let proxies: Vec<&str> = all_proxies_str.lines().filter(|l| !l.trim().is_empty() && !l.starts_with("#")).collect();
-                if !proxies.is_empty() {
-                    let now = timestamp as usize + proxy_offset;
-                    let proxy_line = proxies[now % proxies.len()];
-                    let parts: Vec<&str> = proxy_line.split(':').collect();
-                    if parts.len() == 4 {
-                        let (ip, port, user, pwd) = (parts[0], parts[1], parts[2], parts[3]);
-                        let ext_dir = std::env::temp_dir().join(format!("proxy_ext_{}", timestamp));
-                        std::fs::create_dir_all(&ext_dir).unwrap();
-                        let manifest = r#"{"version": "1.0.0", "manifest_version": 2, "name": "Proxy Auth", "permissions": ["proxy", "tabs", "unlimitedStorage", "storage", "<all_urls>", "webRequest", "webRequestBlocking"], "background": { "scripts": ["bg.js"] }, "minimum_chrome_version": "22.0.0"}"#;
-                        std::fs::write(ext_dir.join("manifest.json"), manifest).unwrap();
-                        let bg = format!(r#"var config = {{ mode: "fixed_servers", rules: {{ singleProxy: {{ scheme: "http", host: "{}", port: {} }}, bypassList: ["localhost"] }} }}; chrome.proxy.settings.set({{value: config, scope: "regular"}}, function() {{}}); chrome.webRequest.onAuthRequired.addListener(function(details) {{ return {{ authCredentials: {{ username: "{}", password: "{}" }} }}; }}, {{urls: ["<all_urls>"]}}, ["blocking"]);"#, ip, port, user, pwd);
-                        std::fs::write(ext_dir.join("bg.js"), bg).unwrap();
-                        
-                        a.push(format!("--load-extension={}", ext_dir.to_string_lossy()));
-                        emit_log(&format!("Rotated Proxy: {}:{}", ip, port), "info");
-                    }
+            if !proxy_list_clone.is_empty() {
+                let proxy_line = &proxy_list_clone[proxy_offset % proxy_list_clone.len()];
+                let parts: Vec<&str> = proxy_line.split(':').collect();
+                if parts.len() == 4 {
+                    let (ip, port, user, pwd) = (parts[0], parts[1], parts[2], parts[3]);
+                    let ext_dir = std::env::temp_dir().join(format!("proxy_ext_{}", timestamp));
+                    std::fs::create_dir_all(&ext_dir).unwrap();
+                    let manifest = r#"{"version": "1.0.0", "manifest_version": 2, "name": "Proxy Auth", "permissions": ["proxy", "tabs", "unlimitedStorage", "storage", "<all_urls>", "webRequest", "webRequestBlocking"], "background": { "scripts": ["bg.js"] }, "minimum_chrome_version": "22.0.0"}"#;
+                    std::fs::write(ext_dir.join("manifest.json"), manifest).unwrap();
+                    let bg = format!(r#"var config = {{ mode: "fixed_servers", rules: {{ singleProxy: {{ scheme: "http", host: "{}", port: {} }}, bypassList: ["localhost"] }} }}; chrome.proxy.settings.set({{value: config, scope: "regular"}}, function() {{}}); chrome.webRequest.onAuthRequired.addListener(function(details) {{ return {{ authCredentials: {{ username: "{}", password: "{}" }} }}; }}, {{urls: ["<all_urls>"]}}, ["blocking"]);"#, ip, port, user, pwd);
+                    std::fs::write(ext_dir.join("bg.js"), bg).unwrap();
+                    
+                    a.push(format!("--load-extension={}", ext_dir.to_string_lossy()));
+                    emit_log(&format!("Rotated Proxy: {}:{}", ip, port), "info");
                 }
             }
 
@@ -674,6 +684,8 @@ pub async fn run_scraper(
 
             if !goto_success {
                 emit_log("Failed to navigate 3 times. Rotating proxy and restarting browser...", "error");
+                let _ = browser.close().await;
+                tokio::time::sleep(tokio::time::Duration::from_millis(1500)).await;
                 frame_task.abort();
                 handler_task.abort();
                 {
@@ -700,6 +712,7 @@ pub async fn run_scraper(
             if is_hard_block {
                 emit_log("Google Hard Block (IP ban) detected. Rotating proxy and restarting browser...", "error");
                 let _ = browser.close().await;
+                tokio::time::sleep(tokio::time::Duration::from_millis(1500)).await;
                 frame_task.abort();
                 handler_task.abort();
                 {
@@ -1270,6 +1283,7 @@ pub async fn run_scraper(
                     );
                     
                     let _ = browser.close().await;
+                    tokio::time::sleep(tokio::time::Duration::from_millis(1500)).await;
                     frame_task.abort();
                     handler_task.abort();
                     {
@@ -1436,6 +1450,7 @@ pub async fn run_scraper(
                         } else {
                             emit_log("Possible soft block (no results). Rotating proxy...", "error");
                             let _ = browser.close().await;
+                            tokio::time::sleep(tokio::time::Duration::from_millis(1500)).await;
                             frame_task.abort();
                             handler_task.abort();
                             {
