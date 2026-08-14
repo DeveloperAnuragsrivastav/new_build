@@ -11,6 +11,7 @@ use tokio::sync::{mpsc, Mutex};
 
 use crate::config::AppConfig;
 use crate::scraper::guess_country;
+use crate::DbState;
 
 #[derive(Clone, Debug)]
 pub enum EmailFinderCommand {
@@ -64,13 +65,7 @@ fn auto_clip_url(raw_url: &str) -> String {
     raw_url.to_string()
 }
 
-fn get_api_client() -> (Client, String) {
-    let config = AppConfig::load();
-    let api_url = config
-        .api_base_url
-        .unwrap_or_else(|| "http://localhost:3333".to_string());
-    (Client::new(), api_url)
-}
+// get_api_client removed
 
 async fn extract_contact_info(text: &str) -> (Option<String>, Option<String>) {
     let mut email = None;
@@ -203,42 +198,36 @@ pub async fn run_email_finder(
 
     emit_log("Starting Missing Email Finder...", "info");
 
-    let (api_client, api_url) = get_api_client();
-    let config = AppConfig::load();
-    let user_id_str = config.user_id.clone().unwrap_or_default();
+    let db_state = app.state::<DbState>();
 
-    emit_log("Fetching leads from database...", "info");
+    emit_log("Fetching leads from local database...", "info");
 
-    // Fetch all leads for this user
-    let mut request = api_client.get(format!("{}/leads/get", api_url));
-    request = request.query(&[("limit", "50000")]);
-    if !user_id_str.is_empty() {
-        request = request.query(&[("user_id", &user_id_str)]);
-    }
-
-    let res = request.send().await.map_err(|e| e.to_string())?;
-    let data: Value = res.json().await.map_err(|e| e.to_string())?;
-
-    let leads = data["leads"].as_array().ok_or("Failed to parse leads")?;
-
-    // Filter leads missing email or contact AND matching our current queries
     let mut missing_leads = Vec::new();
-    for lead in leads {
-        let email = lead["email"].as_str().unwrap_or("").trim();
-        let contact = lead["contact"].as_str().unwrap_or("").trim();
-        let website = lead["website"].as_str().unwrap_or("").trim();
-        let source_query = lead["source_query"].as_str().unwrap_or("").trim();
-
-        let matches_query = queries.is_empty()
-            || queries
-                .iter()
-                .any(|q| q.to_lowercase() == source_query.to_lowercase());
+    {
+        let conn = db_state.conn.lock().unwrap();
+        let sql = "SELECT website, source_query, email, contact FROM leads WHERE (email IS NULL OR email = '' OR email = '-') OR (contact IS NULL OR contact = '' OR contact = '-')";
         
-        let missing_email = email.is_empty() || email == "-";
-        let missing_contact = contact.is_empty() || contact == "-";
+        let mut stmt_result = conn.prepare(sql);
+        if let Ok(ref mut stmt) = stmt_result {
+            let lead_iter = stmt.query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?, // website
+                    row.get::<_, Option<String>>(1)?.unwrap_or_default(), // source_query
+                ))
+            });
 
-        if matches_query && !website.is_empty() && (missing_email || missing_contact) {
-            missing_leads.push((website.to_string(), source_query.to_string()));
+            if let Ok(iter) = lead_iter {
+                for l in iter {
+                    if let Ok((website, source_query)) = l {
+                        let matches_query = queries.is_empty()
+                            || queries.iter().any(|q| q.to_lowercase() == source_query.to_lowercase());
+                        
+                        if matches_query && !website.is_empty() {
+                            missing_leads.push((website, source_query));
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -316,6 +305,7 @@ pub async fn run_email_finder(
                     .arg("--disable-gpu")
                     .arg("--headless=new");
 
+                let config = AppConfig::load();
                 if let Some(path) = &config.browser_path {
                     builder = builder.chrome_executable(path);
                 }
@@ -390,22 +380,15 @@ pub async fn run_email_finder(
 
             let country = guess_country(&p_str, &root_url, &e_str, &source_query);
 
-            // Upload to central-api
-            let payload = serde_json::json!({
-                "user_id": user_id_str,
-                "website": original_website, // Use original website so it updates the correct DB row
-                "email": e_str,
-                "contact": p_str,
-                "country": country
-            });
-
-            if let Ok(resp) = api_client
-                .put(format!("{}/leads/update-contact", api_url))
-                .json(&payload)
-                .send()
-                .await
+            // Update local SQLite DB
             {
-                if resp.status().is_success() {
+                let conn = db_state.conn.lock().unwrap();
+                let res = conn.execute(
+                    "UPDATE leads SET email = CASE WHEN ? != '' THEN ? ELSE email END, contact = CASE WHEN ? != '' THEN ? ELSE contact END, country = CASE WHEN ? != '' THEN ? ELSE country END WHERE website = ?",
+                    [&e_str, &e_str, &p_str, &p_str, &country, &country, &original_website],
+                );
+                
+                if res.is_ok() {
                     if !e_str.is_empty() {
                         emails_found += 1;
                     }

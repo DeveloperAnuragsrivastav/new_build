@@ -5,7 +5,6 @@ import { useAppStore } from '@/store/useAppStore';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
 import { ToastContainer } from '@/components/common/Toast';
-import { LoginView } from '@/views/LoginView';
 import { SetupView } from '@/views/SetupView';
 import { HomeView } from '@/views/HomeView';
 import { WarehouseView } from '@/views/WarehouseView';
@@ -150,10 +149,6 @@ export const App: React.FC = () => {
 
   if (!isSetupDone) {
     return <SetupView />;
-  }
-
-  if (!isLoggedIn) {
-    return <LoginView />;
   }
 
   return (

@@ -2,6 +2,7 @@
 
 mod audio_solver;
 mod config;
+pub mod db;
 mod email_finder;
 mod scraper;
 
@@ -14,6 +15,12 @@ use serde_json::Value;
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, State};
 use tokio::sync::{mpsc, Mutex};
+use std::sync::Mutex as StdMutex;
+use rusqlite::Connection;
+
+pub struct DbState {
+    pub conn: StdMutex<Connection>,
+}
 
 /// Returns the current app version and basic status info.
 /// Used by the frontend to verify the Tauri bridge is working.
@@ -30,205 +37,165 @@ fn get_app_info() -> serde_json::Value {
 /// Returns the cached session data if available, or null if not logged in.
 #[tauri::command]
 async fn get_cached_session() -> Result<serde_json::Value, String> {
-    let config = AppConfig::load();
-    if let Some(user_id) = config.user_id.clone() {
-        // Try to re-authenticate with the API to get a fresh session token
-        let api_url = config
-            .api_base_url
-            .clone()
-            .unwrap_or_else(|| "http://localhost:3333".to_string());
-        let client = Client::new();
-
-        let res = client
-            .post(format!("{}/auth/verify", api_url))
-            .json(&serde_json::json!({ "user_id": user_id }))
-            .send()
-            .await;
-
-        if let Ok(resp) = res {
-            if resp.status().is_success() {
-                if let Ok(data) = resp.json::<serde_json::Value>().await {
-                    if data["valid"].as_bool().unwrap_or(false) {
-                        // Update config with the fresh token
-                        let mut new_config = AppConfig::load();
-                        if let Some(token) = data["session_token"].as_str() {
-                            new_config.session_token = Some(token.to_string());
-                            let _ = new_config.save();
-                        }
-
-                        return Ok(serde_json::json!({
-                            "logged_in": true,
-                            "session_token": data["session_token"],
-                            "display_name": data["display_name"],
-                            "user_id": user_id
-                        }));
-                    }
-                }
-            }
-        }
-    }
-
     Ok(serde_json::json!({
-        "logged_in": false
+        "logged_in": true,
+        "display_name": "Local User"
     }))
 }
 
-/// Check if first-run setup has been completed.
 #[tauri::command]
 fn is_setup_done() -> bool {
     let config = AppConfig::load();
     config.setup_done
 }
 
-/// Perform login via the Central API
 #[tauri::command]
-async fn login(user_id: String) -> Result<Value, String> {
-    let config = AppConfig::load();
-    let api_url = config
-        .api_base_url
-        .unwrap_or_else(|| "http://localhost:3333".to_string());
-
-    let client = Client::new();
-    let res = client
-        .post(format!("{}/auth/verify", api_url))
-        .json(&serde_json::json!({ "user_id": user_id }))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-
-    if res.status().is_success() {
-        let data: Value = res.json().await.map_err(|e| e.to_string())?;
-
-        // If login successful, save token locally
-        if data["valid"].as_bool().unwrap_or(false) {
-            let mut new_config = AppConfig::load();
-            if let Some(token) = data["session_token"].as_str() {
-                new_config.session_token = Some(token.to_string());
-                new_config.user_id = Some(user_id);
-                // We're ignoring the error here for simplicity in the command,
-                // but in a real app you might want to handle it.
-                let _ = new_config.save();
-            }
-        }
-
-        Ok(data)
-    } else {
-        // Try to parse error message from API
-        let data: Value = res
-            .json()
-            .await
-            .unwrap_or(serde_json::json!({"error": "Failed to connect to API"}));
-        Err(data["error"].as_str().unwrap_or("Login failed").to_string())
-    }
+async fn login(_user_id: String) -> Result<Value, String> {
+    Ok(serde_json::json!({ "valid": true }))
 }
 
-/// Logout the current user by clearing the local session token.
 #[tauri::command]
 fn logout() -> Result<(), String> {
-    let mut config = AppConfig::load();
-    config.session_token = None;
-    config.user_id = None;
-    config.save()
-}
-
-/// Helper to get the API client, base URL, and current user_id
-fn get_api_client() -> (Client, String, Option<String>) {
-    let config = AppConfig::load();
-    let api_url = config
-        .api_base_url
-        .unwrap_or_else(|| "http://localhost:3333".to_string());
-    (Client::new(), api_url, config.user_id)
+    Ok(())
 }
 
 #[tauri::command]
-async fn get_stats() -> Result<Value, String> {
-    let (client, api_url, user_id) = get_api_client();
-    let mut req = client.get(format!("{}/leads/stats", api_url));
-    if let Some(uid) = user_id {
-        req = req.query(&[("user_id", uid)]);
+fn get_stats(db: State<'_, DbState>) -> Result<Value, String> {
+    let conn = db.conn.lock().unwrap();
+    let total_leads: i64 = conn.query_row("SELECT COUNT(*) FROM leads", [], |row| row.get(0)).unwrap_or(0);
+    let today_leads: i64 = conn.query_row("SELECT COUNT(*) FROM leads WHERE date_collected = date('now')", [], |row| row.get(0)).unwrap_or(0);
+    let email_leads: i64 = conn.query_row("SELECT COUNT(*) FROM leads WHERE email IS NOT NULL AND email != '' AND email != '-'", [], |row| row.get(0)).unwrap_or(0);
+    let industries: i64 = conn.query_row("SELECT COUNT(DISTINCT industry) FROM leads WHERE industry IS NOT NULL AND industry != ''", [], |row| row.get(0)).unwrap_or(0);
+    
+    let email_percentage = if total_leads > 0 { (email_leads as f64 / total_leads as f64 * 100.0).round() as i64 } else { 0 };
+
+    Ok(serde_json::json!({
+        "total_leads": total_leads,
+        "new_today": today_leads,
+        "email_percentage": email_percentage,
+        "industries_covered": industries,
+    }))
+}
+
+#[tauri::command]
+fn get_industries(db: State<'_, DbState>) -> Result<Value, String> {
+    let conn = db.conn.lock().unwrap();
+    let mut stmt = conn.prepare("SELECT DISTINCT industry FROM leads WHERE industry IS NOT NULL AND industry != '' ORDER BY industry ASC").map_err(|e| e.to_string())?;
+    let ind_iter = stmt.query_map([], |row| row.get::<_, String>(0)).map_err(|e| e.to_string())?;
+    let mut industries = Vec::new();
+    for i in ind_iter {
+        if let Ok(ind) = i {
+            industries.push(ind);
+        }
     }
-    let res = req.send().await.map_err(|e| e.to_string())?;
-    res.json().await.map_err(|e| e.to_string())
+    Ok(serde_json::json!({ "industries": industries }))
 }
 
 #[tauri::command]
-async fn get_industries() -> Result<Value, String> {
-    let (client, api_url, user_id) = get_api_client();
-    let mut req = client.get(format!("{}/leads/industries", api_url));
-    if let Some(uid) = user_id {
-        req = req.query(&[("user_id", uid)]);
+fn get_source_queries(db: State<'_, DbState>) -> Result<Value, String> {
+    let conn = db.conn.lock().unwrap();
+    let mut stmt = conn.prepare("SELECT DISTINCT source_query FROM leads WHERE source_query IS NOT NULL AND source_query != '' ORDER BY source_query ASC").map_err(|e| e.to_string())?;
+    let q_iter = stmt.query_map([], |row| row.get::<_, String>(0)).map_err(|e| e.to_string())?;
+    let mut queries = Vec::new();
+    for q in q_iter {
+        if let Ok(query) = q {
+            queries.push(query);
+        }
     }
-    let res = req.send().await.map_err(|e| e.to_string())?;
-    res.json().await.map_err(|e| e.to_string())
+    Ok(serde_json::json!({ "queries": queries }))
 }
 
 #[tauri::command]
-async fn get_source_queries() -> Result<Value, String> {
-    let (client, api_url, user_id) = get_api_client();
-    let mut req = client.get(format!("{}/leads/queries", api_url));
-    if let Some(uid) = user_id {
-        req = req.query(&[("user_id", uid)]);
-    }
-    let res = req.send().await.map_err(|e| e.to_string())?;
-    res.json().await.map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn get_leads(
+fn get_leads(
+    db: State<'_, DbState>,
     filter: Option<String>,
     industry: Option<String>,
     search: Option<String>,
     source_query: Option<String>,
 ) -> Result<Value, String> {
-    let (client, api_url, user_id) = get_api_client();
-    let mut request = client.get(format!("{}/leads/get", api_url));
+    let conn = db.conn.lock().unwrap();
+    let mut sql = "SELECT id, website, name, email, company_name, contact, industry, country, source_query, date_collected, created_at FROM leads WHERE 1=1".to_string();
 
-    if let Some(uid) = user_id {
-        request = request.query(&[("user_id", uid)]);
-    }
     if let Some(f) = filter {
-        request = request.query(&[("filter", f)]);
-    }
-    if let Some(i) = industry {
-        request = request.query(&[("industry", i)]);
-    }
-    if let Some(s) = search {
-        request = request.query(&[("search", s)]);
-    }
-    if let Some(q) = &source_query {
-        if !q.is_empty() {
-            request = request.query(&[("source_query", q)]);
+        if f == "today" {
+            sql.push_str(" AND date_collected = date('now')");
+        } else if f == "week" {
+            sql.push_str(" AND date_collected >= date('now', '-7 days')");
         }
     }
 
-    let res = request.send().await.map_err(|e| e.to_string())?;
-    let data: Value = res.json().await.map_err(|e| e.to_string())?;
-    Ok(data)
+    if let Some(i) = industry {
+        if !i.is_empty() {
+            sql.push_str(&format!(" AND industry = '{}'", i.replace("'", "''")));
+        }
+    }
+
+    if let Some(s) = search {
+        if !s.is_empty() {
+            let safe_s = s.replace("'", "''");
+            sql.push_str(&format!(" AND (website LIKE '%{}%' OR company_name LIKE '%{}%' OR email LIKE '%{}%' OR name LIKE '%{}%')", safe_s, safe_s, safe_s, safe_s));
+        }
+    }
+
+    if let Some(q) = source_query {
+        if !q.is_empty() {
+            sql.push_str(&format!(" AND source_query LIKE '%{}%'", q.replace("'", "''")));
+        }
+    }
+
+    sql.push_str(" ORDER BY id DESC LIMIT 500");
+
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    
+    let lead_iter = stmt.query_map([], |row| {
+        Ok(serde_json::json!({
+            "id": row.get::<_, i64>(0)?,
+            "website": row.get::<_, String>(1)?,
+            "name": row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+            "email": row.get::<_, Option<String>>(3)?.unwrap_or_default(),
+            "company_name": row.get::<_, Option<String>>(4)?.unwrap_or_default(),
+            "contact": row.get::<_, Option<String>>(5)?.unwrap_or_default(),
+            "industry": row.get::<_, Option<String>>(6)?.unwrap_or_default(),
+            "country": row.get::<_, Option<String>>(7)?.unwrap_or_default(),
+            "source_query": row.get::<_, Option<String>>(8)?.unwrap_or_default(),
+            "date_collected": row.get::<_, Option<String>>(9)?.unwrap_or_default(),
+            "created_at": row.get::<_, Option<String>>(10)?.unwrap_or_default(),
+        }))
+    }).map_err(|e| e.to_string())?;
+
+    let mut leads = Vec::new();
+    for l in lead_iter {
+        if let Ok(lead) = l {
+            leads.push(lead);
+        }
+    }
+
+    let count = leads.len();
+    Ok(serde_json::json!({
+        "leads": leads,
+        "count": count,
+        "offset": 0,
+        "limit": 500
+    }))
 }
 
 #[tauri::command]
-async fn clear_leads(older_than: Option<String>) -> Result<Value, String> {
-    let (client, api_url, user_id) = get_api_client();
-    let mut req = client.delete(format!("{}/leads/clear", api_url));
-    if let Some(uid) = user_id {
-        req = req.query(&[("user_id", uid)]);
-    }
+fn clear_leads(db: State<'_, DbState>, older_than: Option<String>) -> Result<Value, String> {
+    let conn = db.conn.lock().unwrap();
+    let mut sql = "DELETE FROM leads".to_string();
     if let Some(ot) = older_than {
-        req = req.query(&[("older_than", ot)]);
+        sql.push_str(&format!(" WHERE created_at < date('now', '-{} days')", ot.replace("'", "")));
     }
-    let res = req.send().await.map_err(|e| e.to_string())?;
-    res.json().await.map_err(|e| e.to_string())
+    
+    let rows = conn.execute(&sql, []).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({ "deleted": rows }))
 }
 
 #[tauri::command]
-async fn delete_lead(lead_id: i64) -> Result<Value, String> {
-    let (client, api_url, user_id) = get_api_client();
-    let mut req = client.delete(format!("{}/leads/{}", api_url, lead_id));
-    if let Some(uid) = user_id {
-        req = req.query(&[("user_id", uid)]);
-    }
-    let res = req.send().await.map_err(|e| e.to_string())?;
-    res.json().await.map_err(|e| e.to_string())
+fn delete_lead(db: State<'_, DbState>, lead_id: i64) -> Result<Value, String> {
+    let conn = db.conn.lock().unwrap();
+    let rows = conn.execute("DELETE FROM leads WHERE id = ?", [lead_id]).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({ "success": rows > 0 }))
 }
 
 fn sanitize_sheet_name(name: &str) -> String {
@@ -286,7 +253,8 @@ fn write_sheet_rows(
 }
 
 #[tauri::command]
-async fn export_leads(
+fn export_leads(
+    db: State<'_, DbState>,
     filter: Option<String>,
     industry: Option<String>,
     search: Option<String>,
@@ -296,36 +264,7 @@ async fn export_leads(
     columns: Option<Vec<String>>,
     selected_ids: Option<Vec<i64>>,
 ) -> Result<String, String> {
-    let (client, api_url, user_id) = get_api_client();
-    let mut request = client.get(format!("{}/leads/get", api_url));
-    request = request.query(&[("limit", "50000")]);
-
-    if let Some(uid) = user_id {
-        request = request.query(&[("user_id", uid)]);
-    }
-    if let Some(f) = &filter {
-        if f != "all" {
-            request = request.query(&[("filter", f)]);
-        }
-    }
-    if let Some(i) = &industry {
-        if !i.is_empty() {
-            request = request.query(&[("industry", i)]);
-        }
-    }
-    if let Some(s) = &search {
-        if !s.is_empty() {
-            request = request.query(&[("search", s)]);
-        }
-    }
-    if let Some(q) = &source_query {
-        if !q.is_empty() {
-            request = request.query(&[("source_query", q)]);
-        }
-    }
-
-    let res = request.send().await.map_err(|e| e.to_string())?;
-    let mut data: Value = res.json().await.map_err(|e| e.to_string())?;
+    let mut data: Value = get_leads(db, filter, industry, search, source_query)?;
 
     let leads_list = data["leads"]
         .as_array_mut()
@@ -762,50 +701,15 @@ async fn download_chromium(app: AppHandle) -> Result<String, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .setup(|app| {
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                let client = reqwest::Client::builder()
-                    .timeout(std::time::Duration::from_secs(5))
-                    .build()
-                    .unwrap_or_else(|_| reqwest::Client::new());
-                    
-                loop {
-                    let config = AppConfig::load();
-                    if let Some(user_id) = config.user_id {
-                        let api_url = config
-                            .api_base_url
-                            .unwrap_or_else(|| "http://localhost:3333".to_string());
-                        
-                        let device_name = std::env::var("COMPUTERNAME")
-                            .or_else(|_| std::env::var("HOSTNAME"))
-                            .or_else(|_| std::env::var("USER"))
-                            .unwrap_or_else(|_| "Unknown Device".to_string());
-                        
-                        let app_version = handle.package_info().version.to_string();
+    let db_conn = db::init_db().expect("Failed to initialize local SQLite database");
 
-                        let _ = client
-                            .post(format!("{}/telemetry/heartbeat", api_url))
-                            .json(&serde_json::json!({
-                                "user_id": user_id,
-                                "device_name": device_name,
-                                "os_name": std::env::consts::OS,
-                                "os_version": std::env::consts::ARCH,
-                                "app_version": app_version,
-                            }))
-                            .send()
-                            .await;
-                    }
-                    // Wait 60 seconds before sending the next heartbeat
-                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-                }
-            });
-            Ok(())
-        })
+    tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
+        .manage(DbState {
+            conn: StdMutex::new(db_conn),
+        })
         .manage(ScraperState {
             tx: Mutex::new(None),
             page: Mutex::new(None),

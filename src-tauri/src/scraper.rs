@@ -1,4 +1,5 @@
 use crate::config::AppConfig;
+use crate::DbState;
 use chromiumoxide::browser::{Browser, BrowserConfig};
 use chromiumoxide::cdp::browser_protocol::page::{
     EventScreencastFrame, ScreencastFrameAckParams, StartScreencastFormat, StartScreencastParams,
@@ -1374,43 +1375,29 @@ pub async fn run_scraper(
                             },
                         );
 
-                        let config = AppConfig::load();
-                        if let Some(uid) = config.user_id {
-                            let api_url = config
-                                .api_base_url
-                                .unwrap_or_else(|| "http://localhost:3001".to_string());
-                            let client = Client::new();
-                            let payload = serde_json::json!({
-                                "user_id": uid,
-                                "leads": page_leads
-                            });
+                        let db_state = app.state::<DbState>();
+                        let conn = db_state.conn.lock().unwrap();
+                        
+                        let mut inserted = 0;
+                        for lead in &page_leads {
+                            let website = lead["website"].as_str().unwrap_or_default();
+                            let name = lead["name"].as_str().unwrap_or_default();
+                            let email = lead["email"].as_str().unwrap_or_default();
+                            let company = lead["company_name"].as_str().unwrap_or_default();
+                            let contact = lead["contact"].as_str().unwrap_or_default();
+                            let industry = lead["industry"].as_str().unwrap_or_default();
+                            let country = lead["country"].as_str().unwrap_or_default();
+                            let source_query = lead["source_query"].as_str().unwrap_or_default();
 
-                            match client
-                                .post(format!("{}/leads/upload", api_url))
-                                .json(&payload)
-                                .send()
-                                .await
-                            {
-                                Ok(resp) if resp.status().is_success() => {
-                                    emit_log("Successfully uploaded leads to Central API.", "info");
-                                }
-                                Ok(resp) => {
-                                    emit_log(
-                                        &format!(
-                                            "Failed to upload leads. API responded with status {}",
-                                            resp.status()
-                                        ),
-                                        "error",
-                                    );
-                                }
-                                Err(e) => {
-                                    emit_log(
-                                        &format!("Network error uploading leads: {}", e),
-                                        "error",
-                                    );
-                                }
+                            let res = conn.execute(
+                                "INSERT OR IGNORE INTO leads (website, name, email, company_name, contact, industry, country, source_query, date_collected) VALUES (?, ?, ?, ?, ?, ?, ?, ?, date('now'))",
+                                [website, name, email, company, contact, industry, country, source_query],
+                            );
+                            if let Ok(rows) = res {
+                                if rows > 0 { inserted += 1; }
                             }
                         }
+                        emit_log(&format!("Successfully saved {} new unique leads to local database.", inserted), "info");
                     } else {
                         let is_end = page.evaluate("document.body.innerText.includes('did not match any documents')").await
                             .ok()
