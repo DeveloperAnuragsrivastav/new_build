@@ -184,7 +184,12 @@ fn clear_leads(db: State<'_, DbState>, older_than: Option<String>) -> Result<Val
     let conn = db.conn.lock().unwrap();
     let mut sql = "DELETE FROM leads".to_string();
     if let Some(ot) = older_than {
-        sql.push_str(&format!(" WHERE created_at < date('now', '-{} days')", ot.replace("'", "")));
+        if ot != "all" && !ot.is_empty() {
+            // Ensure ot is a valid number to prevent SQL errors
+            if let Ok(days) = ot.trim().parse::<i32>() {
+                sql.push_str(&format!(" WHERE created_at < date('now', '-{} days')", days));
+            }
+        }
     }
     
     let rows = conn.execute(&sql, []).map_err(|e| e.to_string())?;
